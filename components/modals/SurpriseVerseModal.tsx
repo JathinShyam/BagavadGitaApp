@@ -306,7 +306,7 @@ const SurpriseVerseModal: React.FC<SurpriseVerseModalProps> = ({
   onComplete,
   onClose,
 }) => {
-  const { colors, isDark } = useAppTheme();
+  const { colors, isDark, isGlass } = useAppTheme();
   const { language } = useContentLanguage();
   const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
@@ -455,7 +455,22 @@ const SurpriseVerseModal: React.FC<SurpriseVerseModalProps> = ({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
 
-      <Animated.View style={[styles.container, containerStyle]}>
+      <Animated.View
+        style={[
+          styles.container,
+          {
+            backgroundColor: isDark
+              ? "rgba(18,17,15,0.92)"
+              : isGlass
+                ? "rgba(244,243,236,0.985)"
+                : "rgba(255,248,231,0.96)",
+            borderColor: isGlass
+              ? "rgba(255,255,255,0.9)"
+              : colors.outline + "55",
+          },
+          containerStyle,
+        ]}
+      >
         {/* Header */}
         <View style={styles.header}>
           <Animated.View style={[styles.iconWrapper, iconStyle]}>
@@ -552,7 +567,17 @@ const SurpriseVerseModal: React.FC<SurpriseVerseModalProps> = ({
             <Pressable
               onPressIn={haptics.light}
               onPress={startShuffle}
-              style={[styles.shuffleAgain, { borderColor: colors.outline, backgroundColor: colors.surface }]}
+              style={[
+                styles.shuffleAgain,
+                {
+                  borderColor: isGlass
+                    ? "rgba(255,255,255,0.9)"
+                    : colors.outline,
+                  backgroundColor: isGlass
+                    ? "rgba(255,255,255,0.38)"
+                    : colors.surface,
+                },
+              ]}
               accessibilityLabel={t("surprise.tryAnotherA11y")}
               accessibilityRole="button"
             >
@@ -566,7 +591,16 @@ const SurpriseVerseModal: React.FC<SurpriseVerseModalProps> = ({
 
         {/* Close button */}
         <Pressable
-          style={[styles.closeButton, { backgroundColor: colors.surface + "CC" }]}
+          style={[
+            styles.closeButton,
+            {
+              backgroundColor: isGlass
+                ? "rgba(244,243,236,0.94)"
+                : colors.surface + "CC",
+              borderWidth: isGlass ? 1 : 0,
+              borderColor: "rgba(255,255,255,0.95)",
+            },
+          ]}
           onPress={onClose}
           accessibilityLabel={t("surprise.closeA11y")}
           accessibilityRole="button"
@@ -581,20 +615,22 @@ const SurpriseVerseModal: React.FC<SurpriseVerseModalProps> = ({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
     zIndex: 1000,
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   container: {
     width: SCREEN_WIDTH * 0.9,
     maxWidth: 360,
-    backgroundColor: "transparent",
     alignItems: "center",
-    paddingVertical: 30,
+    paddingVertical: 26,
+    paddingHorizontal: 16,
+    borderRadius: 28,
+    borderWidth: 1,
   },
   header: {
     alignItems: "center",
@@ -768,7 +804,7 @@ const styles = StyleSheet.create({
   },
   goButtonText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   shufflingIndicator: {
     flexDirection: "row",
@@ -791,7 +827,7 @@ const styles = StyleSheet.create({
   },
   shuffleAgainText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   closeButton: {
     position: "absolute",

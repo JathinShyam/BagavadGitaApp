@@ -3,6 +3,7 @@ export type {
   ReadingProgress,
   ReadingStreak,
   LastReadVerse,
+  LastVerseByChapter,
   ReadingActivity,
   VerseNote,
   VerseNotes,

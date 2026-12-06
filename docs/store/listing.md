@@ -3,8 +3,7 @@
 Single source of truth for both stores. Character limits noted; counts
 checked. Keep App Store and Play copy in sync when editing.
 
-Last ASO pass: 2026-11-18 — corpus search, home-screen widgets, lotus streak
-freezes, at-risk nudge and four-language interface. The app covers all 701
+Last ASO pass: 2026-11-18 — corpus search, home-screen widgets, at-risk nudge and four-language interface. The app covers all 701
 canonical verses through 640 reading entries (combined ranges such as
 `16-1-3`); "700 verses" is the traditional count and every verse is
 included.
@@ -60,17 +59,15 @@ FOUR LANGUAGES
 Scripture text, word-by-word meanings, meaning and commentary in English, Telugu (తెలుగు), Hindi (हिन्दी) and Tamil (தமிழ்). The main interface follows your choice too. Switch anytime.
 
 LISTEN
-Authentic Sanskrit recitation for each verse. Follow along with the text.
+Authentic Sanskrit recitation for each verse, with chapter auto-advance.
 
 BUILD THE HABIT
 • A gentle daily reminder at the time you choose
 • Reading streak and daily goal
-• Lotus freezes: miss a day without losing your streak
 • A nudge before midnight when your streak is at risk
-• Guided paths: Chapter 2 in 7 days, Seeking peace, Foundational verses
 
 ON YOUR HOME SCREEN
-Today's verse on your Android or iOS home screen, in a quiet cream-and-gold design that follows your theme.
+Today's verse on your Android home screen, in a quiet cream-and-gold design that follows your theme.
 
 FIND WHAT YOU NEED
 Explore verses by what you're going through — anger, fear, loneliness, losing a loved one, seeking peace and 15 more.
@@ -86,10 +83,9 @@ May the light of the Gita guide your day.
 
 (1667 / 4000.)
 
-**Ship gate.** The iOS widget line is only true once the WidgetKit extension
-compiles and the App Group `group.com.bhagavadgita.ios` is enabled on both
-App IDs (BUILD_LOG [47]). Do not submit this description before that build is
-verified. Android's widget is live; its 4×4 redesign still needs a device pass.
+**Ship gate.** The Android widget is live. The iOS WidgetKit extension is
+built but has not been verified on a device; do not add an iOS widget claim
+until that build and the App Group `group.com.bhagavadgita.ios` are verified.
 
 ## URLs (live — Cloudflare Worker `gitajyoti-site`, source in `/site`)
 - Privacy policy: https://gita.elevenpoint.ca/privacy/
@@ -109,9 +105,7 @@ verified. Android's widget is live; its 4×4 redesign still needs a device pass.
   transit N/A; users can't request deletion because nothing is stored
   off-device.
 - Notifications are local only (expo-notifications DATE triggers).
-- The rating dialog is the operating system's own (`expo-store-review`). The
-  app stores a local win counter and last-ask time; no reading data leaves the
-  device and no analytics SDK was added (BUILD_LOG [48]).
+- No analytics or crash SDK; no reading data leaves the device.
 
 ## Monetization (planned — not shipped)
 The current binary has no IAP, and the listing says so. The planned product is
@@ -149,6 +143,5 @@ Do not change the Price row or add a PREMIUM section until all of this exists:
   icon 512×512.
 - Suggested set (both light theme, English): Home/Today · Search results for
   a feeling · Verse with word meanings · Language picker (4 scripts) ·
-  Explore "How do you feel?" · Guided path picker · Android home-screen
-  widget · Dark theme verse. Add the iOS widget once the extension build is
-  verified (BUILD_LOG [47]).
+  Explore "How do you feel?" · Android home-screen widget · Dark theme verse.
+  Add the iOS widget once the extension build is verified.

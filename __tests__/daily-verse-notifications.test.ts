@@ -169,7 +169,7 @@ describe("streak-at-risk nudge (spec §2.7)", () => {
     const [request] = atRiskRequests();
     expect(request).toBeDefined();
     expect((request.content as { title: string }).title).toBe(
-      "Your 12-day streak ends at midnight"
+      "Your 12-day practice is still open"
     );
   });
 
@@ -199,7 +199,7 @@ describe("streak-at-risk nudge (spec §2.7)", () => {
       `streak-at-risk${addDaysToDateKey(getLocalDateKey(), 1)}`
     );
     expect((request.content as { title: string }).title).toBe(
-      "Your 12-day streak ends at midnight"
+      "Your 12-day practice is still open"
     );
   });
 

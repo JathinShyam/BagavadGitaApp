@@ -3,7 +3,7 @@ import { verseScreenStyles } from "@/theme/screen-styles";
 import { getScriptureFont } from "@/lib/scripture-font";
 
 describe("type scale (BUG-026)", () => {
-  it("exposes exactly the eight named tokens", () => {
+  it("exposes the named display, reading and UI tokens", () => {
     expect(Object.keys(Type).sort()).toEqual([
       "body",
       "bodySm",
@@ -11,14 +11,16 @@ describe("type scale (BUG-026)", () => {
       "display",
       "heading",
       "label",
+      "reading",
+      "readingSm",
       "sloka",
       "title",
     ]);
   });
 
-  it("sets the sloka at 24/38", () => {
-    expect(Type.sloka.fontSize).toBe(24);
-    expect(Type.sloka.lineHeight).toBe(38);
+  it("sets the Literata sloka at 22/36", () => {
+    expect(Type.sloka.fontSize).toBe(22);
+    expect(Type.sloka.lineHeight).toBe(36);
   });
 
   it("keeps tracking off every token", () => {
@@ -37,8 +39,8 @@ describe("type scale (BUG-026)", () => {
 });
 
 describe("scripture font selection (BUG-026)", () => {
-  it("uses Playfair Italic for the Latin sloka", () => {
-    expect(getScriptureFont("en")).toBe("PlayfairDisplay_400Regular_Italic");
+  it("uses Literata Italic for the Latin sloka", () => {
+    expect(getScriptureFont("en")).toBe("Literata_400Regular_Italic");
   });
 
   it.each(["te", "hi", "ta"] as const)(

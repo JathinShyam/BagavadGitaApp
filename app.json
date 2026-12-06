@@ -8,11 +8,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "bagavadgita",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/images/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B0A09"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.bhagavadgita.ios",
@@ -22,7 +17,10 @@
         ]
       },
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
@@ -58,7 +56,16 @@
           "icon": "./assets/images/notification-icon.png",
           "color": "#B8860B"
         }
-      ]
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0B0A09"
+        }
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true

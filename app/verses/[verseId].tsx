@@ -1,375 +1,177 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  View,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  FlatList,
+  Pressable,
   ScrollView,
   StyleSheet,
-  Pressable,
   TextInput,
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
+  View,
+  type GestureResponderEvent,
+  type ViewInstance,
 } from "react-native";
 import { Text } from "react-native-paper";
-import { useLocalSearchParams, Stack, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSequence,
-  withTiming,
-  runOnJS,
-  FadeIn,
-} from "react-native-reanimated";
-import * as Clipboard from "expo-clipboard";
 
-import { haptics } from "@/lib/haptics";
-import { getVerseById } from "@/data/verses/verse-catalog";
-import { getAudioFile } from "@/data/verses/verse-audio";
-import { useContentLanguage } from "@/context/language-context";
-import { useTranslation } from "@/hooks/useTranslation";
-import { getAppTitle } from "@/constants/languages";
-import { tracking } from "@/lib/i18n";
-import {
-  getVerseCommentary,
-  getVerseLocaleContent,
-  getVerseMeaning,
-  getVerseSloka,
-  getVerseWordMeanings,
-} from "@/lib/verse-content";
-
-import { verseScreenStyles } from "@/theme/screen-styles";
+import { ScreenShell, SCREEN_BOTTOM_PADDING } from "@/components/layout/ScreenShell";
 import { useAppTheme } from "@/hooks/useAppTheme";
+import { glassRuleHairline, glassRuleStrong, uiBold } from "@/theme/design-tokens";
+import { useContentLanguage } from "@/context/language-context";
 import { useReadingProgress } from "@/hooks/useReadingProgress";
-import { useTodayKey } from "@/hooks/useTodayKey";
-import { useToast } from "@/components/ui/Toast";
-import { STORAGE_KEYS } from "@/constants/storage-keys";
-import type { StreakMilestone } from "@/constants/milestones";
-import CelebrationModal from "@/components/modals/CelebrationModal";
-import MilestoneModal from "@/components/modals/MilestoneModal";
-import {
-  DAY_RIBBON_MS,
-  DayCompleteRibbon,
-} from "@/components/practice/DayCompleteRibbon";
-import { GoldCard } from "@/components/ui/GoldCard";
-import { OrnamentalDivider, ORNAMENTS } from "@/components/ui/OrnamentalDivider";
-import { VerseAudioPlayer } from "@/components/verse/VerseAudioPlayer";
-import {
-  ShareCardView,
-  StreakShareCardView,
-  captureShareCardRef,
-  shareImage,
-  shareVerseCard,
-} from "@/services/verse-share";
+import { useTranslation } from "@/hooks/useTranslation";
+import { useAudioQueue } from "@/context/audio-queue-context";
+import { useVerseNavMode } from "@/hooks/useVerseNavMode";
+import { haptics } from "@/lib/haptics";
+import { getDisplayFont } from "@/lib/display-font";
+
 import { getVerseNote, setVerseNote } from "@/lib/verse-notes";
+import { markPathProgressForVerse } from "@/lib/reading-paths";
 import {
   getUnseenMilestoneReached,
   markMilestoneSeen,
 } from "@/lib/milestones";
-import { markPathProgressForVerse } from "@/lib/reading-paths";
-import { maybeRequestReview, notePositiveEvent } from "@/lib/review-prompt";
-import { getDailyVerseNotificationContent, getVerseForDate, truncate } from "@/lib/daily-verse";
-import { buildVerseCopyText } from "@/lib/verse-copy";
-
-import { ROUTES, SHARE_URLS } from "@/constants/routes";
+import {
+  getVerseCommentary,
+  getVerseMeaning,
+  getVerseSloka,
+} from "@/lib/verse-content";
+import { getVerseById } from "@/data/verses/verse-catalog";
 import { VERSE_SEQUENCES } from "@/constants/verse-sequences";
+import { STORAGE_KEYS } from "@/constants/storage-keys";
+import { ROUTES, SHARE_URLS } from "@/constants/routes";
 import { getRouteParam } from "@/lib/route-params";
-import { getScriptureFont } from "@/lib/scripture-font";
-import { Spacing } from "@/theme/design-tokens";
+import { getAppTitle } from "@/constants/languages";
+import type { StreakMilestone } from "@/constants/milestones";
+import type { Verse } from "@/types";
+import {
+  DAY_RIBBON_MS,
+  DayCompleteRibbon,
+} from "@/components/practice/DayCompleteRibbon";
+import { VerseFolioBody } from "@/components/verse/VerseFolioBody";
+import CelebrationModal from "@/components/modals/CelebrationModal";
+import MilestoneModal from "@/components/modals/MilestoneModal";
+import {
+  ShareCardView,
+  shareVerseCard,
+} from "@/services/verse-share";
 
-const getAdjacentVerse = (
+function adjacentVerse(
   chapterId: number,
   currentVerse: string,
   direction: 1 | -1
-): string | null => {
+): string | null {
   const sequence = VERSE_SEQUENCES[chapterId];
   if (!sequence) return null;
-
-  const currentIndex = sequence.findIndex((v) => {
-    if (v === currentVerse) return true;
-    const parts = v.split("-").map(Number);
-    const searchParts = currentVerse.split("-").map(Number);
+  const index = sequence.findIndex((value) => {
+    if (value === currentVerse) return true;
+    const parts = value.split("-").map(Number);
+    const current = currentVerse.split("-").map(Number);
     if (parts.length === 2) {
-      return searchParts.some((sp) => sp >= parts[0] && sp <= parts[1]);
+      return current.some((number) => number >= parts[0] && number <= parts[1]);
     }
     return false;
   });
-
-  if (currentIndex === -1) return null;
-
-  const newIndex = currentIndex + direction;
-  if (newIndex < 0 || newIndex >= sequence.length) return null;
-
-  return sequence[newIndex];
-};
+  if (index === -1) return null;
+  return sequence[index + direction] ?? null;
+}
 
 export default function VerseDetailScreen() {
   const { verseId } = useLocalSearchParams<{ verseId: string }>();
-  const { colors } = useAppTheme();
-  const { language } = useContentLanguage();
+  const { colors, isGlass } = useAppTheme();
+  const { language, uiLanguage } = useContentLanguage();
   const { t } = useTranslation();
-  const idStr = getRouteParam(verseId);
-  const verse = getVerseById(idStr);
-  const locale = useMemo(
-    () => (verse ? getVerseLocaleContent(verse, language) : null),
-    [verse, language]
-  );
-  const [isSaved, setIsSaved] = useState(false);
-  const [autoPlayAudio, setAutoPlayAudio] = useState(false);
-  const [isCommentaryExpanded, setIsCommentaryExpanded] = useState(true);
-  // Meaning first; word-by-word grid on demand (it pushed the meaning below the fold).
-  const [isWordsExpanded, setIsWordsExpanded] = useState(false);
-  const [noteText, setNoteText] = useState("");
-  const [showNoteSheet, setShowNoteSheet] = useState(false);
-  const [showVerseActions, setShowVerseActions] = useState(false);
-  const [isSharing, setIsSharing] = useState(false);
-  const [milestoneDays, setMilestoneDays] = useState<StreakMilestone | null>(null);
-  const [showMilestone, setShowMilestone] = useState(false);
   const router = useRouter();
-  const [showCelebration, setShowCelebration] = useState(false);
-  const [showDayRibbon, setShowDayRibbon] = useState(false);
-  const [ribbonStreak, setRibbonStreak] = useState(0);
-  // Held back while the celebration is on screen: one reward at a time.
-  const [pendingMilestone, setPendingMilestone] = useState<StreakMilestone | null>(
-    null
-  );
-  const shareCardRef = useRef<View | null>(null);
-  const streakShareRef = useRef<View | null>(null);
-  const noteSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const celebrationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const milestoneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const { showToast } = useToast();
+  const verse = getVerseById(getRouteParam(verseId));
   const {
+    isVerseRead,
     markVerseAsRead,
     setLastReadVerse,
-    streak,
   } = useReadingProgress();
-
-  const translateX = useSharedValue(0);
-  const bookmarkScale = useSharedValue(1);
-
-  const verseAudioSource = verse
-    ? getAudioFile(verse.chapter.toString(), verse.verse_number)?.[0] ?? null
-    : null;
-
-  const todayKey = useTodayKey();
-  const todayInsight = useMemo(() => {
-    const v = getVerseForDate(new Date(), language);
-    if (!v) return "";
-    // Word-safe truncation: slicing by code units can split an Indic conjunct.
-    return truncate(getDailyVerseNotificationContent(v, language).body, 120);
-    // `todayKey` refreshes the insight across midnight (review finding P0).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [language, todayKey]);
-
-  useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEYS.AUTO_PLAY_AUDIO)
-      .then((value) => {
-        setAutoPlayAudio(value === "true");
-      })
-      .catch(() => setAutoPlayAudio(false));
-  }, []);
-
-  const pendingNoteRef = useRef<{ id: string; text: string } | null>(null);
-
-  const flushPendingNote = useCallback(() => {
-    if (noteSaveTimer.current) {
-      clearTimeout(noteSaveTimer.current);
-      noteSaveTimer.current = null;
+  const { prepareVerse, stop } = useAudioQueue();
+  const { mode: navMode } = useVerseNavMode();
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const markedVertical = useRef<Set<string>>(new Set());
+  const markReadRef = useRef<(entry: Verse) => void>(() => {});
+  const markReadFromViewRef = useRef(
+    ({ viewableItems }: { viewableItems: { item: string }[] }) => {
+      for (const view of viewableItems) {
+        const entry = getVerseById(view.item);
+        if (entry) markReadRef.current(entry);
+      }
     }
-    const pending = pendingNoteRef.current;
-    if (pending) {
-      pendingNoteRef.current = null;
-      setVerseNote(pending.id, pending.text).catch(() => {});
-    }
-  }, []);
+  ).current;
+  const viewabilityConfig = useRef({
+    // Full folios are often taller than the viewport; 40% is unreachable.
+    itemVisiblePercentThreshold: 10,
+    minimumViewTime: 500,
+  }).current;
 
-  useEffect(() => {
-    if (!verse) return;
-    // Clear immediately so the previous verse's note never flashes.
-    setNoteText("");
-    let cancelled = false;
-    getVerseNote(verse.id).then((note) => {
-      if (!cancelled) setNoteText(note?.text ?? "");
-    });
-    return () => {
-      cancelled = true;
-      // Persist any unsaved edits when leaving this verse (or unmounting).
-      flushPendingNote();
+  const [isSaved, setIsSaved] = useState(false);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [noteText, setNoteText] = useState("");
+  const [showNoteSheet, setShowNoteSheet] = useState(false);
+  const [showDayRibbon, setShowDayRibbon] = useState(false);
+  const [ribbonStreak, setRibbonStreak] = useState(0);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [milestoneDays, setMilestoneDays] = useState<StreakMilestone | null>(null);
+  const [showMilestone, setShowMilestone] = useState(false);
+  const [pendingMilestone, setPendingMilestone] = useState<StreakMilestone | null>(null);
+  const [shareTarget, setShareTarget] = useState(false);
+  const shareCardRef = useRef<ViewInstance | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const locale = useMemo(() => {
+    if (!verse) return null;
+    return {
+      sloka: getVerseSloka(verse, language),
+      meaning: getVerseMeaning(verse, language),
+      commentary: getVerseCommentary(verse, language),
     };
-  }, [verse, flushPendingNote]);
+  }, [language, verse]);
 
-  useEffect(
-    () => () => {
-      if (celebrationTimerRef.current) clearTimeout(celebrationTimerRef.current);
-      if (milestoneTimerRef.current) clearTimeout(milestoneTimerRef.current);
-    },
-    []
-  );
-
+  const sealed = verse
+    ? isVerseRead(verse.chapter, verse.verse_number)
+    : false;
   useEffect(() => {
-    if (verse) {
-      const trackReading = async () => {
-        const result = await markVerseAsRead(verse.chapter, verse.verse_number);
-
-        // The day's goal can land on any verse, not just the last of a chapter.
-        // The ribbon is the reward; modals wait for it to clear (spec §2.4).
-        const goalJustCompleted = result?.dailyGoalJustCompleted ?? false;
-        if (goalJustCompleted) {
-          setRibbonStreak(result.currentStreak);
-          setShowDayRibbon(true);
-        }
-        const rewardDelay = goalJustCompleted ? DAY_RIBBON_MS + 400 : 500;
-        // `isNewCompletion` already means the chapter is now complete. Gating
-        // on "this is the highest verse" suppressed the celebration whenever
-        // the reader finished the chapter out of order (review finding P1).
-        const chapterJustCompleted = result?.isNewCompletion ?? false;
-
-        if (chapterJustCompleted) {
-          if (celebrationTimerRef.current) clearTimeout(celebrationTimerRef.current);
-          celebrationTimerRef.current = setTimeout(() => {
-            celebrationTimerRef.current = null;
-            setShowCelebration(true);
-          }, rewardDelay);
-        }
-        if (result?.wasNewlyRead) {
-          const milestone = await getUnseenMilestoneReached(result.currentStreak);
-          if (milestone) {
-            setMilestoneDays(milestone);
-            if (chapterJustCompleted) {
-              // Ribbon → celebration → milestone. The celebration's close
-              // handler opens the milestone, so the two never stack.
-              setPendingMilestone(milestone);
-            } else if (goalJustCompleted) {
-              if (milestoneTimerRef.current) clearTimeout(milestoneTimerRef.current);
-              milestoneTimerRef.current = setTimeout(() => {
-                milestoneTimerRef.current = null;
-                setShowMilestone(true);
-              }, rewardDelay);
-            } else {
-              setShowMilestone(true);
-            }
-          }
-          const pathResult = await markPathProgressForVerse(verse.id);
-          if (pathResult.pathCompleted) {
-            showToast(t("verse.pathCompleteToast"), "success", "trophy");
-          } else if (pathResult.dayCompleted) {
-            showToast(t("verse.pathDayCompleteToast"), "success", "checkmark-circle");
-          }
-        }
-      };
-      trackReading();
-    }
-  }, [verse, markVerseAsRead, showToast, t]);
-
-  useEffect(() => {
-    if (verse) {
-      setLastReadVerse(verse.id);
-    }
-  }, [verse, setLastReadVerse]);
-
-  const checkIfSaved = useCallback(async () => {
     if (!verse) return;
-    try {
-      const savedVerses = await AsyncStorage.getItem(STORAGE_KEYS.SAVED_VERSES);
-      const verses = savedVerses ? JSON.parse(savedVerses) : [];
-      setIsSaved(verses.some((v: { id: string }) => v.id === verse.id));
-    } catch (error) {
-      console.error("Error checking saved verse:", error);
-      setIsSaved(false);
-    }
+    setLastReadVerse(verse.id).catch(() => {});
+    prepareVerse(verse.id);
+    getVerseNote(verse.id)
+      .then((note) => setNoteText(note?.text ?? ""))
+      .catch(() => {});
+  }, [prepareVerse, setLastReadVerse, verse]);
+
+  useEffect(() => {
+    // There is no global mini player any more; leaving the folio stops audio.
+    return () => {
+      stop();
+    };
+  }, [stop]);
+
+  useEffect(() => {
+    if (!verse) return;
+    let active = true;
+    AsyncStorage.getItem(STORAGE_KEYS.SAVED_VERSES)
+      .then((raw) => {
+        if (!active) return;
+        const saved = raw ? (JSON.parse(raw) as { id: string }[]) : [];
+        setIsSaved(saved.some((item) => item.id === verse.id));
+        setSavedIds(new Set(saved.map((item) => item.id)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [verse]);
 
   useEffect(() => {
-    checkIfSaved();
-  }, [checkIfSaved]);
-
-  const handleNoteChange = useCallback(
-    (text: string) => {
-      setNoteText(text);
-      if (!verse) return;
-      pendingNoteRef.current = { id: verse.id, text };
-      if (noteSaveTimer.current) clearTimeout(noteSaveTimer.current);
-      noteSaveTimer.current = setTimeout(() => {
-        noteSaveTimer.current = null;
-        pendingNoteRef.current = null;
-        setVerseNote(verse.id, text).catch(() => {});
-      }, 500);
-    },
-    [verse]
-  );
-
-  const toggleSave = useCallback(async () => {
-    try {
-      if (!verse) return;
-
-      const verseToSave = {
-        id: verse.id,
-        chapter: verse.chapter,
-        verse_number: verse.verse_number,
-        sloka: getVerseSloka(verse, language),
-        meaning: getVerseMeaning(verse, language),
-        commentary: getVerseCommentary(verse, language),
-      };
-
-      const savedVerses = await AsyncStorage.getItem(STORAGE_KEYS.SAVED_VERSES);
-      let verses = savedVerses ? JSON.parse(savedVerses) : [];
-
-      const wasAlreadySaved = isSaved;
-
-      if (wasAlreadySaved) {
-        verses = verses.filter((v: { id: string }) => v.id !== verse.id);
-      } else {
-        verses.push(verseToSave);
-      }
-
-      await AsyncStorage.setItem(STORAGE_KEYS.SAVED_VERSES, JSON.stringify(verses));
-      setIsSaved(!isSaved);
-
-      haptics.medium();
-      bookmarkScale.value = withSequence(
-        withTiming(1.3, { duration: 150 }),
-        withTiming(1, { duration: 150 })
-      );
-      showToast(
-        wasAlreadySaved ? t("verse.unsavedToast") : t("verse.savedToast"),
-        "success",
-        wasAlreadySaved ? "bookmark-outline" : "bookmark"
-      );
-    } catch (error) {
-      console.error("Error toggling verse save:", error);
-    }
-  }, [verse, isSaved, showToast, bookmarkScale, language, t]);
-
-  const handleCopyVerse = useCallback(async () => {
-    if (!verse) return;
-    const text = buildVerseCopyText(verse, language);
-    if (!text) return;
-    try {
-      await Clipboard.setStringAsync(text);
-      haptics.success();
-      showToast(
-        t("verse.copiedToast", {
-          chapter: verse.chapter,
-          verse: verse.verse_number,
-        }),
-        "success",
-        "copy-outline"
-      );
-    } catch (error) {
-      console.error("Copy verse failed:", error);
-      showToast(t("verse.copyFailedToast"), "error", "alert-circle-outline");
-    }
-  }, [verse, language, showToast, t]);
-
-  const handleShareVerse = useCallback(async () => {
-    if (!verse || isSharing) return;
-    setIsSharing(true);
-    try {
-      await shareVerseCard(
+    if (!shareTarget || !shareCardRef.current || !verse) return;
+    const frame = requestAnimationFrame(() => {
+      void shareVerseCard(
         shareCardRef,
         verse.id,
         t("share.caption", {
@@ -378,765 +180,541 @@ export default function VerseDetailScreen() {
           verse: verse.verse_number,
         }),
         language
-      );
-    } catch (error) {
-      console.error("Verse share failed:", error);
-    } finally {
-      setIsSharing(false);
-    }
-  }, [verse, isSharing, t, language]);
+      ).finally(() => setShareTarget(false));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [language, shareTarget, t, verse]);
 
-  // A finished chapter or a streak milestone is a genuine win. Record it, then
-  // ask for a rating only when no other reward modal is queued behind this one.
-  const recordWin = useCallback((allowPrompt: boolean) => {
-    notePositiveEvent()
-      .then(() => {
-        if (allowPrompt) return maybeRequestReview();
-      })
-      .catch(() => {});
-  }, []);
-
-  const handleShareStreak = useCallback(async () => {
-    if (!streakShareRef.current) return;
+  const toggleSave = useCallback(async () => {
+    if (!verse || !locale) return;
+    haptics.light();
     try {
-      const uri = await captureShareCardRef(streakShareRef.current);
-      await shareImage(uri, language);
-    } catch (e) {
-      console.error("Streak share failed:", e);
-    } finally {
-      if (milestoneDays) {
-        markMilestoneSeen(milestoneDays).catch(() => {});
+      const raw = await AsyncStorage.getItem(STORAGE_KEYS.SAVED_VERSES);
+      const saved = raw ? (JSON.parse(raw) as { id: string }[]) : [];
+      if (saved.some((item) => item.id === verse.id)) {
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.SAVED_VERSES,
+          JSON.stringify(saved.filter((item) => item.id !== verse.id))
+        );
+        setIsSaved(false);
+        setSavedIds(new Set(saved.filter((item) => item.id !== verse.id).map((item) => item.id)));
+      } else {
+        await AsyncStorage.setItem(
+          STORAGE_KEYS.SAVED_VERSES,
+          JSON.stringify([
+            {
+              id: verse.id,
+              chapter: verse.chapter,
+              verse_number: verse.verse_number,
+              sloka: locale.sloka,
+              meaning: locale.meaning,
+              commentary: locale.commentary,
+            },
+            ...saved,
+          ])
+        );
+        setIsSaved(true);
+        setSavedIds(new Set([...saved.map((item) => item.id), verse.id]));
       }
-      setShowMilestone(false);
+    } catch {
+      // Saving is a convenience; a failed write must not block reading.
     }
-  }, [milestoneDays, language]);
+  }, [locale, verse]);
 
-  const navigateToVerse = useCallback(
-    (offset: number) => {
+  const changeNote = useCallback(
+    (text: string) => {
+      setNoteText(text);
       if (!verse) return;
-
-      const chapterId = verse.chapter;
-      const currentVerseNum = verse.verse_number;
-
-      const nextVerseNum = getAdjacentVerse(chapterId, currentVerseNum, offset as 1 | -1);
-
-      if (nextVerseNum) {
-        const newId = `${chapterId}-${nextVerseNum}`;
-        router.replace(ROUTES.verse(newId));
-      }
+      if (noteTimer.current) clearTimeout(noteTimer.current);
+      noteTimer.current = setTimeout(() => {
+        noteTimer.current = null;
+        setVerseNote(verse.id, text).catch(() => {});
+      }, 500);
     },
-    [verse, router]
+    [verse]
   );
 
-  const swipeGesture = Gesture.Pan()
-    .activeOffsetX([-30, 30])
-    .failOffsetY([-20, 20])
-    .onUpdate((event) => {
-      translateX.value = event.translationX * 0.4;
-    })
-    .onEnd((event) => {
-      const shouldNavigate = Math.abs(event.translationX) > 80;
+  const closeNote = useCallback(() => {
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    if (verse) setVerseNote(verse.id, noteText).catch(() => {});
+    setShowNoteSheet(false);
+  }, [noteText, verse]);
 
-      if (shouldNavigate && event.translationX < -80) {
-        translateX.value = withTiming(-50, { duration: 150 }, () => {
-          translateX.value = withTiming(0, { duration: 200 });
-        });
-        runOnJS(navigateToVerse)(1);
-      } else if (shouldNavigate && event.translationX > 80) {
-        translateX.value = withTiming(50, { duration: 150 }, () => {
-          translateX.value = withTiming(0, { duration: 200 });
-        });
-        runOnJS(navigateToVerse)(-1);
-      } else {
-        translateX.value = withTiming(0, { duration: 200 });
+  const completeReading = useCallback(async (target = verse) => {
+    if (!target) return;
+    haptics.medium();
+    const result = await markVerseAsRead(target.chapter, target.verse_number);
+    if (result?.dailyGoalJustCompleted) {
+      setRibbonStreak(result.currentStreak);
+      setShowDayRibbon(true);
+    }
+    const delay = result?.dailyGoalJustCompleted ? DAY_RIBBON_MS + 400 : 400;
+    if (result?.isNewCompletion) {
+      setTimeout(() => setShowCelebration(true), delay);
+    }
+    if (result?.wasNewlyRead) {
+      const milestone = await getUnseenMilestoneReached(result.currentStreak);
+      if (milestone) {
+        setMilestoneDays(milestone);
+        if (result.isNewCompletion) setPendingMilestone(milestone);
+        else setTimeout(() => setShowMilestone(true), delay);
       }
-    });
+      await markPathProgressForVerse(target.id).catch(() => {});
+    }
+  }, [markVerseAsRead, verse]);
 
-  const doubleTapGesture = Gesture.Tap()
-    .numberOfTaps(2)
-    .onEnd(() => {
-      runOnJS(toggleSave)();
-    });
+  useEffect(() => {
+    markedVertical.current.clear();
+  }, [navMode, verse?.chapter]);
 
-  const animatedContentStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value }],
-  }));
+  useEffect(() => {
+    if (navMode !== "vertical" || !verse) return;
+    const sequence = VERSE_SEQUENCES[verse.chapter] ?? [];
+    const index = sequence.indexOf(verse.verse_number);
+    const firstNumber = index >= 0 ? sequence[index] : sequence[0];
+    if (!firstNumber) return;
+    const entry = getVerseById(`${verse.chapter}-${firstNumber}`);
+    if (entry) markReadRef.current(entry);
+  }, [navMode, verse]);
 
-  const bookmarkAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: bookmarkScale.value }],
-  }));
-
-  if (!verse) {
+  if (!verse || !locale) {
     return (
-      <SafeAreaView style={[verseScreenStyles.container, { backgroundColor: colors.background }]}>
-        <Text style={{ color: colors.text }}>{t("verse.notFound")}</Text>
-      </SafeAreaView>
+      <ScreenShell>
+        <View style={styles.notFound}>
+          <Text style={{ color: colors.text }}>{t("verse.notFound")}</Text>
+        </View>
+      </ScreenShell>
     );
   }
 
-  const hasPrevVerse = !!getAdjacentVerse(verse.chapter, verse.verse_number, -1);
-  const hasNextVerse = !!getAdjacentVerse(verse.chapter, verse.verse_number, 1);
+  const previous = adjacentVerse(verse.chapter, verse.verse_number, -1);
+  const next = adjacentVerse(verse.chapter, verse.verse_number, 1);
+  const verticalSequence =
+    navMode === "vertical"
+      ? (VERSE_SEQUENCES[verse.chapter] ?? []).map(
+          (id) => `${verse.chapter}-${id}`
+        )
+      : [];
+  const activeIndex = verticalSequence.indexOf(verse.id);
+  const verticalIds =
+    activeIndex > 0 ? verticalSequence.slice(activeIndex) : verticalSequence;
 
-  const headerTitle = t("common.chapterVerseN", {
-    chapter: verse.chapter,
-    verse: verse.verse_number,
-  });
-  const verseRef = `${verse.chapter}.${verse.verse_number}`;
-  const wordMeanings = getVerseWordMeanings(verse, language);
-  const slokaText = locale?.sloka ?? "";
-  const meaningText = locale?.meaning ?? "";
-  const commentaryText = locale?.commentary ?? "";
+  const navigate = (target: string) => {
+    router.replace(ROUTES.verse(`${verse.chapter}-${target}`));
+  };
+
+  const onSwipeStart = (event: GestureResponderEvent) => {
+    if (navMode !== "horizontal") return;
+    const touch = event.nativeEvent.touches[0];
+    if (!touch) return;
+    swipeStart.current = { x: touch.pageX, y: touch.pageY };
+  };
+
+  const onSwipeEnd = (event: GestureResponderEvent) => {
+    if (navMode !== "horizontal" || !swipeStart.current) return;
+    const touch =
+      event.nativeEvent.changedTouches[0] ?? event.nativeEvent.touches[0];
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!touch) return;
+    const dx = start.x - touch.pageX;
+    const dy = start.y - touch.pageY;
+    // Let vertical scrolling win unless the gesture is clearly sideways.
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (dx > 0 && next) navigate(next);
+    if (dx < 0 && previous) navigate(previous);
+  };
+
+  const markReadSilently = async (entry: Verse) => {
+    if (markedVertical.current.has(entry.id)) return;
+    markedVertical.current.add(entry.id);
+    const result = await markVerseAsRead(entry.chapter, entry.verse_number);
+    if (result?.dailyGoalJustCompleted) {
+      setRibbonStreak(result.currentStreak);
+      setShowDayRibbon(true);
+    }
+    if (result?.wasNewlyRead) {
+      await markPathProgressForVerse(entry.id).catch(() => {});
+    }
+  };
+
+  markReadRef.current = (entry) => {
+    void markReadSilently(entry);
+  };
+
+  const renderTopBar = () => (
+        <View
+          style={[
+            styles.topRow,
+            {
+              borderBottomColor: isGlass
+                ? glassRuleHairline
+                : colors.outline + "47",
+            },
+          ]}
+        >
+          <Pressable
+            onPress={() =>
+              router.canGoBack()
+                ? router.back()
+                : router.replace(ROUTES.home)
+            }
+            style={[
+            styles.back,
+            {
+              borderColor: isGlass
+                ? glassRuleStrong
+                : colors.outline + "55",
+            },
+          ]}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
+            <Text style={[styles.backText, { color: colors.text }]}>
+              ← {t("common.back")}
+            </Text>
+          </Pressable>
+          <Text
+            style={[
+              styles.topRef,
+              { color: colors.brandText, fontFamily: getDisplayFont(uiLanguage, "bold") },
+            ]}
+          >
+            {t("common.chapterVerseShortN", {
+              chapter: verse.chapter,
+              verse: verse.verse_number,
+            })}
+          </Text>
+          <View style={styles.topActions}>
+            <Pressable
+              onPress={toggleSave}
+              style={styles.iconButton}
+              accessibilityRole="button"
+              accessibilityLabel={isSaved ? t("verse.saved") : t("verse.save")}
+            >
+              <Ionicons
+                name={isSaved ? "bookmark" : "bookmark-outline"}
+                size={22}
+                color={colors.brandText}
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                haptics.light();
+                setShowNoteSheet(true);
+              }}
+              style={styles.iconButton}
+              accessibilityRole="button"
+              accessibilityLabel={t("verse.addNote")}
+            >
+              <Ionicons
+                name={noteText ? "create" : "create-outline"}
+                size={22}
+                color={colors.brandText}
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                haptics.light();
+                setShareTarget(true);
+              }}
+              style={styles.iconButton}
+              accessibilityRole="button"
+              accessibilityLabel={t("verse.shareA11y")}
+            >
+              <Ionicons name="share-outline" size={22} color={colors.brandText} />
+            </Pressable>
+          </View>
+        </View>
+  );
 
   return (
-    <SafeAreaView
-      style={[verseScreenStyles.container, { backgroundColor: colors.background }]}
-      edges={["bottom"]}
-    >
-      <Stack.Screen
-        options={{
-          headerTitle,
-          headerRight: () => (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-              <Pressable
-                onPressIn={haptics.light}
-                onPress={handleShareVerse}
-                disabled={isSharing}
-                style={[verseScreenStyles.saveButton, isSharing && { opacity: 0.4 }]}
-                accessibilityLabel={t("verse.shareA11y")}
-                accessibilityRole="button"
-              >
-                <Ionicons name="share-outline" size={22} color={colors.brandText} />
-              </Pressable>
-              <Pressable
-                onPressIn={haptics.light}
-                onPress={toggleSave}
-                style={verseScreenStyles.saveButton}
-                accessibilityLabel={
-                  isSaved ? t("verse.unsaveA11y") : t("verse.saveA11y")
-                }
-                accessibilityRole="button"
-              >
-                <Animated.View style={bookmarkAnimatedStyle}>
-                  <Ionicons
-                    name={isSaved ? "bookmark" : "bookmark-outline"}
-                    size={24}
-                    color={colors.brandText}
-                  />
-                </Animated.View>
-              </Pressable>
-              <Pressable
-                onPressIn={haptics.light}
-                onPress={() => setShowNoteSheet(true)}
-                style={verseScreenStyles.saveButton}
-                accessibilityLabel={
-                  noteText.trim()
-                    ? t("verse.editReflectionA11y")
-                    : t("verse.addReflectionA11y")
-                }
-                accessibilityRole="button"
-              >
-                <Ionicons
-                  name={noteText.trim() ? "create" : "create-outline"}
-                  size={22}
-                  color={colors.brandText}
-                />
-              </Pressable>
-            </View>
-          ),
-          headerStyle: {
-            backgroundColor: colors.background,
-          },
-          headerTintColor: colors.brandText,
-          headerTitleStyle: {
-            color: colors.brandText,
-            fontSize: 15,
-            // Playfair has no Indic glyphs; let the platform serif render them.
-            fontFamily:
-              language === "en" ? "PlayfairDisplay_700Bold" : undefined,
-          },
-          headerShadowVisible: false,
-          headerTitleAlign: "center",
-        }}
-      />
+    <ScreenShell>
+      {navMode === "vertical" ? (
+        <FlatList
+          data={verticalIds}
+          keyExtractor={(item) => item}
+          style={styles.fill}
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={renderTopBar}
+          renderItem={({ item }) => {
+            const entry = getVerseById(item);
+            if (!entry) return null;
+            return (
+              <VerseFolioBody
+                verse={entry}
+                saved={savedIds.has(item)}
+                vertical
+                defaultCommentaryOpen
+              />
+            );
+          }}
+          onViewableItemsChanged={markReadFromViewRef}
+          viewabilityConfig={viewabilityConfig}
+          initialNumToRender={2}
+          maxToRenderPerBatch={2}
+          windowSize={5}
+        />
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
+          <View
+            testID="verse-swipe-stage"
+            onTouchStart={onSwipeStart}
+            onTouchEnd={onSwipeEnd}
+            onTouchCancel={() => {
+              swipeStart.current = null;
+            }}
+          >
+            {renderTopBar()}
+            <VerseFolioBody verse={verse} saved={isSaved} />
+        <View
+          style={[
+            styles.navRow,
+            {
+              borderTopColor: isGlass
+                ? glassRuleStrong
+                : colors.outline + "8C",
+            },
+          ]}
+        >
+          <Pressable
+            disabled={!previous}
+            onPress={() => previous && navigate(previous)}
+            style={[
+              styles.navButton,
+              { borderColor: colors.outline + "47", opacity: previous ? 1 : 0.35 },
+            ]}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.navText, { color: colors.text }]}>
+              ◀ {t("verse.previous")}
+              {previous ? ` (${verse.chapter}-${previous})` : ""}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => completeReading()}
+            style={[styles.navButton, styles.navCurrent, { backgroundColor: colors.brandText }]}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.navText, { color: colors.onPrimary }]}>
+              ✓ {sealed ? t("verse.readToday") : t("verse.completeToday")}
+            </Text>
+          </Pressable>
+          <Pressable
+            disabled={!next}
+            onPress={() => next && navigate(next)}
+            style={[
+              styles.navButton,
+              { borderColor: colors.outline + "47", opacity: next ? 1 : 0.35 },
+            ]}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.navText, { color: colors.text }]}>
+              {t("verse.next")}
+              {next ? ` (${verse.chapter}-${next})` : ""} ▶
+            </Text>
+          </Pressable>
+        </View>
+          </View>
+        </ScrollView>
+      )}
 
       <ShareCardView
         ref={shareCardRef}
         title={t("verse.chapterCaption", { chapter: verse.chapter })}
         subtitle={t("verse.verseCaption", { verse: verse.verse_number })}
-        sloka={slokaText}
-        meaning={meaningText}
+        sloka={locale.sloka}
+        meaning={locale.meaning}
         link={SHARE_URLS.verse(verse.id)}
       />
-      <StreakShareCardView
-        ref={streakShareRef}
-        streakDays={streak.currentStreak}
-        longestStreak={streak.longestStreak}
-        insight={todayInsight}
-      />
-
-      <GestureDetector gesture={swipeGesture}>
-        <Animated.View style={[{ flex: 1 }, animatedContentStyle]}>
-          <ScrollView
-            style={verseScreenStyles.content}
-            contentContainerStyle={localStyles.scrollContent}
-            showsVerticalScrollIndicator={false}
-          >
-            <GestureDetector gesture={doubleTapGesture}>
-              <Animated.View
-                entering={FadeIn.delay(100)}
-                style={localStyles.slokaBlock}
-              >
-                <OrnamentalDivider
-                  source={ORNAMENTS.lotusSimple}
-                  height={32}
-                  style={localStyles.slokaTopOrnament}
-                />
-                <Text
-                  style={[
-                    verseScreenStyles.teluguSlokaText,
-                    localStyles.slokaText,
-                    { color: colors.text, fontFamily: getScriptureFont(language) },
-                  ]}
-                  onLongPress={() => {
-                    haptics.medium();
-                    setShowVerseActions(true);
-                  }}
-                  accessibilityHint={t("verse.longPressHint")}
-                  accessibilityActions={[
-                    { name: "copy", label: t("verse.copy") },
-                    { name: "share", label: t("verse.shareA11y") },
-                  ]}
-                  onAccessibilityAction={(event) => {
-                    const action = event.nativeEvent.actionName;
-                    if (action === "copy") void handleCopyVerse();
-                    if (action === "share") void handleShareVerse();
-                  }}
-                >
-                  {slokaText}
-                </Text>
-                <Text style={[localStyles.verseRef, { color: colors.brandText }]}>
-                  || {verseRef} ||
-                </Text>
-                <OrnamentalDivider
-                  source={ORNAMENTS.filigree}
-                  height={26}
-                  style={localStyles.slokaBottomOrnament}
-                />
-              </Animated.View>
-            </GestureDetector>
-
-            {meaningText ? (
-            <Animated.View entering={FadeIn.delay(200)}>
-              <GoldCard style={localStyles.sectionCard}>
-                <View style={localStyles.sectionHeader}>
-                  <Ionicons name="book" size={18} color={colors.brandText} />
-                  <Text style={[localStyles.sectionTitle, { color: colors.brandText }]}>
-                      {t("verse.meaning")}
-                  </Text>
-                </View>
-                <Text
-                  selectable
-                  style={[verseScreenStyles.meaningStyle, { color: colors.text }]}
-                >
-                  {meaningText}
-                </Text>
-              </GoldCard>
-            </Animated.View>
-            ) : null}
-
-            {wordMeanings.length > 0 && (
-              <Animated.View entering={FadeIn.delay(300)}>
-                <GoldCard style={localStyles.sectionCard}>
-                  <Pressable
-                    onPress={() => setIsWordsExpanded((v) => !v)}
-                    style={localStyles.commentaryHeader}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      isWordsExpanded
-                        ? t("verse.collapseWordsA11y")
-                        : t("verse.expandWordsA11y")
-                    }
-                  >
-                    <View style={localStyles.sectionHeader}>
-                      <Ionicons name="book-outline" size={18} color={colors.brandText} />
-                      <Text style={[localStyles.sectionTitle, { color: colors.brandText }]}>
-                        {t("verse.wordMeanings")}
-                      </Text>
-                    </View>
-                    <View style={localStyles.commentaryToggle}>
-                      <Text style={[localStyles.commentaryToggleText, { color: colors.textMuted }]}>
-                        {isWordsExpanded ? t("verse.hide") : t("verse.show")}
-                      </Text>
-                      <Ionicons
-                        name={isWordsExpanded ? "chevron-up" : "chevron-down"}
-                        size={16}
-                        color={colors.textMuted}
-                      />
-                    </View>
-                  </Pressable>
-                  {isWordsExpanded && (
-                  <View style={localStyles.wordGrid}>
-                    {wordMeanings.map((item, index) => {
-                      const isLeft = index % 2 === 0;
-                      const isLastRow =
-                        index >= wordMeanings.length - (wordMeanings.length % 2 === 0 ? 2 : 1);
-                      return (
-                        <View
-                          key={index}
-                          style={[
-                            localStyles.wordCell,
-                            {
-                              borderColor: colors.primary + "33",
-                              borderRightWidth: isLeft ? StyleSheet.hairlineWidth : 0,
-                              borderBottomWidth: isLastRow ? 0 : StyleSheet.hairlineWidth,
-                            },
-                          ]}
-                        >
-                          <Text style={[localStyles.wordCellWord, { color: colors.text }]}>
-                            {item.word}
-                          </Text>
-                          <Text style={[localStyles.wordCellMeaning, { color: colors.textMuted }]}>
-                            {item.meaning}
-                          </Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                  )}
-                </GoldCard>
-              </Animated.View>
-            )}
-
-            {commentaryText ? (
-            <Animated.View entering={FadeIn.delay(400)}>
-              <GoldCard style={localStyles.sectionCard}>
-                <Pressable
-                  onPressIn={haptics.light}
-                  onPress={() => {
-                    setIsCommentaryExpanded((v) => !v);
-                  }}
-                  style={localStyles.commentaryHeader}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    isCommentaryExpanded
-                      ? t("verse.collapseCommentaryA11y")
-                      : t("verse.expandCommentaryA11y")
-                  }
-                >
-                  <View style={localStyles.sectionHeader}>
-                    <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.brandText} />
-                    <Text
-                      style={[
-                        localStyles.sectionTitle,
-                        { color: colors.brandText, marginBottom: 0 },
-                      ]}
-                    >
-                      {t("verse.commentary")}
-                    </Text>
-                  </View>
-                  <View style={localStyles.commentaryToggle}>
-                    <Text style={[localStyles.commentaryToggleText, { color: colors.textMuted }]}>
-                      {isCommentaryExpanded ? t("verse.hide") : t("verse.read")}
-                    </Text>
-                    <Ionicons
-                      name={isCommentaryExpanded ? "chevron-up" : "chevron-down"}
-                      size={16}
-                      color={colors.textMuted}
-                    />
-                  </View>
-                </Pressable>
-                {isCommentaryExpanded && (
-                  <View style={{ marginTop: 12 }}>
-                    <Text
-                      selectable
-                      style={[verseScreenStyles.commentaryText, { color: colors.text }]}
-                    >
-                      {commentaryText}
-                    </Text>
-                  </View>
-                )}
-              </GoldCard>
-            </Animated.View>
-            ) : null}
-
-            <View style={{ height: 16 }} />
-          </ScrollView>
-        </Animated.View>
-      </GestureDetector>
-
-      {/* One bottom bar: ◀  audio  ▶. Without audio, the labelled buttons stay. */}
-      {verseAudioSource != null ? (
-        <View
-          style={[
-            localStyles.audioDock,
-            {
-              backgroundColor: colors.background,
-              borderTopColor: colors.primary + "33",
-            },
-          ]}
-        >
-          <Pressable
-            onPressIn={haptics.light}
-            onPress={() => navigateToVerse(-1)}
-            disabled={!hasPrevVerse}
-            hitSlop={8}
-            style={[localStyles.dockNavBtn, { opacity: hasPrevVerse ? 1 : 0.3 }]}
-            accessibilityRole="button"
-            accessibilityLabel={t("verse.previousA11y")}
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.brandText} />
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <VerseAudioPlayer
-              audioSource={verseAudioSource}
-              primaryColor={colors.brandText}
-              textMutedColor={colors.textMuted}
-              outlineColor={colors.outline}
-              autoPlay={autoPlayAudio}
-            />
-          </View>
-          <Pressable
-            onPressIn={haptics.light}
-            onPress={() => navigateToVerse(1)}
-            disabled={!hasNextVerse}
-            hitSlop={8}
-            style={[localStyles.dockNavBtn, { opacity: hasNextVerse ? 1 : 0.3 }]}
-            accessibilityRole="button"
-            accessibilityLabel={t("verse.nextA11y")}
-          >
-            <Ionicons name="chevron-forward" size={24} color={colors.brandText} />
-          </Pressable>
-        </View>
-      ) : (
-        <View
-          style={[
-            verseScreenStyles.navigationButtons,
-            {
-              backgroundColor: colors.background,
-              borderTopColor: colors.outline + "33",
-              borderTopWidth: StyleSheet.hairlineWidth,
-            },
-          ]}
-        >
-          <Pressable
-            onPressIn={haptics.light}
-            onPress={() => navigateToVerse(-1)}
-            disabled={!hasPrevVerse}
-            style={[
-              verseScreenStyles.navButton,
-              { borderColor: colors.primary + "88", opacity: hasPrevVerse ? 1 : 0.3 },
-            ]}
-          >
-            <Text style={{ fontSize: 16, color: colors.brandText }}>◀</Text>
-            <Text style={[verseScreenStyles.navButtonText, { color: colors.brandText }]}>
-              {t("verse.previous")}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPressIn={haptics.light}
-            onPress={() => navigateToVerse(1)}
-            disabled={!hasNextVerse}
-            style={[
-              verseScreenStyles.navButton,
-              { borderColor: colors.primary + "88", opacity: hasNextVerse ? 1 : 0.3 },
-            ]}
-          >
-            <Text style={[verseScreenStyles.navButtonText, { color: colors.brandText }]}>
-              {t("verse.next")}
-            </Text>
-            <Text style={{ fontSize: 16, color: colors.brandText }}>▶</Text>
-          </Pressable>
-        </View>
-      )}
 
       <DayCompleteRibbon
         visible={showDayRibbon}
         streakDays={ribbonStreak}
         onHidden={() => setShowDayRibbon(false)}
       />
-
       <CelebrationModal
         visible={showCelebration}
         chapterNumber={verse.chapter}
         onClose={() => {
           setShowCelebration(false);
-          // If a milestone is queued, the celebration close is only the first
-          // of two wins; don't put a rating dialog between them.
-          recordWin(!pendingMilestone);
           if (!pendingMilestone) return;
           setPendingMilestone(null);
-          if (milestoneTimerRef.current) clearTimeout(milestoneTimerRef.current);
-          milestoneTimerRef.current = setTimeout(() => {
-            milestoneTimerRef.current = null;
-            setShowMilestone(true);
-          }, 400);
+          setTimeout(() => setShowMilestone(true), 400);
         }}
       />
       <MilestoneModal
         visible={showMilestone}
         days={milestoneDays}
         onClose={() => {
-          if (milestoneDays) {
-            markMilestoneSeen(milestoneDays).catch(() => {});
-          }
+          if (milestoneDays) markMilestoneSeen(milestoneDays).catch(() => {});
           setShowMilestone(false);
-          recordWin(true);
         }}
-        onShare={handleShareStreak}
       />
-
-      <Modal
-        visible={showVerseActions}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowVerseActions(false)}
-      >
-        <View style={localStyles.noteBackdrop}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setShowVerseActions(false)}
-            accessibilityLabel={t("verse.actionsDismissA11y")}
-          />
-          <View
-            style={[
-              localStyles.actionSheet,
-              { backgroundColor: colors.surface, borderTopColor: colors.primary + "33" },
-            ]}
-          >
-            <Text
-              style={[
-                localStyles.actionTitle,
-                { color: colors.brandText, letterSpacing: tracking(language, 0.2) },
-              ]}
-            >
-              {t("verse.actionTitle", { ref: verseRef })}
-            </Text>
-            <Pressable
-              onPress={() => {
-                setShowVerseActions(false);
-                void handleCopyVerse();
-              }}
-              style={({ pressed }) => [localStyles.actionRow, pressed && { opacity: 0.6 }]}
-              accessibilityRole="button"
-              accessibilityLabel={t("verse.copy")}
-            >
-              <Ionicons name="copy-outline" size={20} color={colors.brandText} />
-              <Text style={[localStyles.actionLabel, { color: colors.text }]}>
-                {t("verse.copy")}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setShowVerseActions(false);
-                void handleShareVerse();
-              }}
-              style={({ pressed }) => [localStyles.actionRow, pressed && { opacity: 0.6 }]}
-              accessibilityRole="button"
-              accessibilityLabel={t("verse.shareA11y")}
-            >
-              <Ionicons name="share-outline" size={20} color={colors.brandText} />
-              <Text style={[localStyles.actionLabel, { color: colors.text }]}>
-                {t("verse.shareA11y")}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
 
       <Modal
         visible={showNoteSheet}
         transparent
         animationType="slide"
-        onRequestClose={() => setShowNoteSheet(false)}
+        onRequestClose={closeNote}
       >
-        <View style={localStyles.noteBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.noteBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
           <Pressable
             style={StyleSheet.absoluteFill}
-            onPress={() => setShowNoteSheet(false)}
-            accessibilityLabel={t("verse.dismissReflectionA11y")}
+            onPress={closeNote}
+            accessibilityLabel={t("common.close")}
           />
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            style={localStyles.noteKeyboard}
+          <View
+            style={[
+              styles.noteSheet,
+              isGlass && styles.glassNoteSheet,
+              { backgroundColor: isGlass ? "#F4F3EC" : colors.raised },
+            ]}
           >
-            <View style={[localStyles.noteSheet, { backgroundColor: colors.surface }]}>
-              <View style={localStyles.noteHeader}>
+            <View style={styles.noteTop}>
+              <View>
+                <Text style={[styles.noteKicker, { color: colors.brandText }]}>
+                  {t("saved.marginalia", { ref: `${verse.chapter}.${verse.verse_number}` })}
+                </Text>
                 <Text
                   style={[
-                    localStyles.noteTitle,
-                    { color: colors.brandText, letterSpacing: tracking(language, 0.2) },
+                    styles.noteTitle,
+                    { color: colors.text, fontFamily: getDisplayFont(uiLanguage, "bold") },
                   ]}
                 >
-                  {t("verse.reflectionTitle")}
+                  {t("saved.personalReflection")}
                 </Text>
-                <Pressable
-                  onPress={() => setShowNoteSheet(false)}
-                  hitSlop={12}
-                  accessibilityLabel={t("verse.closeReflectionA11y")}
-                >
-                  <Ionicons name="close" size={22} color={colors.textMuted} />
-                </Pressable>
               </View>
-              <TextInput
-                value={noteText}
-                onChangeText={handleNoteChange}
-                placeholder={t("verse.reflectionPlaceholder")}
-                placeholderTextColor={colors.textMuted}
-                multiline
-                autoFocus
+              <Pressable
+                onPress={closeNote}
                 style={[
-                  localStyles.noteInput,
+                  styles.done,
                   {
-                    color: colors.text,
-                    borderColor: colors.outline + "55",
+                    borderColor: isGlass
+                      ? "rgba(255,255,255,0.9)"
+                      : colors.outline + "55",
                   },
                 ]}
-              />
-              <Text
-                style={[
-                  localStyles.noteHint,
-                  { color: colors.textMuted, letterSpacing: tracking(language, 0.2) },
-                ]}
+                accessibilityRole="button"
               >
-                {t("verse.reflectionHint")}
-              </Text>
+                <Text style={{ color: colors.text, fontSize: 11, ...uiBold }}>
+                  {t("common.done")} ✓
+                </Text>
+              </Pressable>
             </View>
-          </KeyboardAvoidingView>
-        </View>
+            <TextInput
+              value={noteText}
+              onChangeText={changeNote}
+              multiline
+              autoFocus
+              placeholder={t("verse.reflectionPlaceholder")}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.noteInput,
+                {
+                  color: colors.text,
+                  borderColor: isGlass
+                    ? "rgba(255,255,255,0.8)"
+                    : colors.outline + "8C",
+                  backgroundColor: isGlass
+                    ? "rgba(255,255,255,0.3)"
+                    : colors.background,
+                },
+              ]}
+            />
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
-    </SafeAreaView>
+    </ScreenShell>
   );
 }
 
-const localStyles = StyleSheet.create({
-  scrollContent: {
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.sm,
+const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
   },
-  slokaBlock: {
-    paddingHorizontal: Spacing.sm,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.sm,
-    alignItems: "center",
+  scroll: {
+    paddingHorizontal: 14,
+    paddingBottom: SCREEN_BOTTOM_PADDING + 8,
   },
-  slokaText: {
-    marginBottom: 6,
-    marginTop: 2,
+  notFound: {
+    padding: 24,
   },
-  verseRef: {
-    alignSelf: "flex-end",
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 14,
-    marginTop: 2,
-    marginBottom: 2,
-  },
-  hintText: {
-    fontSize: 11,
-    textAlign: "center",
-    marginTop: 6,
-    letterSpacing: 0.2,
-  },
-  sectionCard: {
-    marginBottom: Spacing.md,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 18,
-  },
-  wordGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginHorizontal: -4,
-  },
-  wordCell: {
-    width: "50%",
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    alignItems: "center",
-  },
-  wordCellWord: {
-    fontSize: 14,
-    fontWeight: "600",
-    marginBottom: 2,
-    textAlign: "center",
-  },
-  wordCellMeaning: {
-    fontSize: 12,
-    lineHeight: 16,
-    textAlign: "center",
-  },
-  slokaTopOrnament: {
-    marginBottom: 4,
-    marginTop: 0,
-  },
-  slokaBottomOrnament: {
-    marginTop: 6,
-    marginBottom: 0,
-  },
-  commentaryHeader: {
+  topRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-  },
-  commentaryToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  commentaryToggleText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  audioDock: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: Spacing.sm,
-    paddingTop: 4,
     paddingBottom: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: 8,
+    gap: 6,
   },
-  dockNavBtn: {
-    width: 36,
-    height: 40,
+  back: {
+    minHeight: 32,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderRadius: 5,
+    justifyContent: "center",
+  },
+  backText: {
+    fontSize: 11,
+    ...uiBold,
+  },
+  topRef: {
+    flex: 1,
+    textAlign: "center",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  topActions: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  iconButton: {
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
+  verticalList: {
+    paddingTop: 4,
+    paddingBottom: 8,
+  },
+  navRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+  },
+  navButton: {
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 5,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  navCurrent: {
+    borderColor: "transparent",
+  },
+  navText: {
+    fontSize: 11,
+    ...uiBold,
+    textAlign: "center",
+  },
   noteBackdrop: {
     flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
     justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
-  actionSheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 26,
-  },
-  actionTitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 20,
-    marginBottom: 6,
-  },
-  actionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 14,
-  },
-  actionLabel: {
-    fontSize: 16,
-    fontWeight: "500",
-  },
-  noteKeyboard: {
-    width: "100%",
   },
   noteSheet: {
     borderTopLeftRadius: 20,
@@ -1144,30 +722,50 @@ const localStyles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 28,
-    minHeight: 280,
   },
-  noteHeader: {
+  glassNoteSheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    borderColor: "rgba(255,255,255,0.9)",
+    shadowColor: "#46371E",
+    shadowOffset: { width: 0, height: -18 },
+    shadowOpacity: 0.16,
+    shadowRadius: 44,
+    elevation: 16,
+  },
+  noteTop: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
-    marginBottom: 14,
+    gap: 10,
+    marginBottom: 12,
+  },
+  noteKicker: {
+    fontSize: 11,
+    fontWeight: "700",
   },
   noteTitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 22,
+    fontSize: 21,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+  done: {
+    minHeight: 30,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderRadius: 5,
+    alignItems: "center",
+    justifyContent: "center",
   },
   noteInput: {
-    minHeight: 140,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    fontSize: 15,
-    lineHeight: 24,
+    minHeight: 116,
+    maxHeight: 220,
+    borderWidth: 1,
+    padding: 12,
+    fontFamily: "Literata_400Regular",
+    fontSize: 14,
+    lineHeight: 22,
     textAlignVertical: "top",
-  },
-  noteHint: {
-    marginTop: 10,
-    fontSize: 12,
   },
 });

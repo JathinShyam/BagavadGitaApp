@@ -41,7 +41,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) =>
   React.createElement(ReadingProgressProvider, null, children);
 
 async function renderProgress() {
-  const rendered = renderHook(() => useReadingProgress(), { wrapper });
+  const rendered = await renderHook(() => useReadingProgress(), { wrapper });
   await waitFor(() => expect(rendered.result.current.loading).toBe(false));
   return rendered;
 }
@@ -69,6 +69,22 @@ describe("markVerseAsRead — daily credit (BUG-018)", () => {
     expect(result.current.getVersesReadOnDate(today)).toBe(1);
     expect(result.current.streak.currentStreak).toBe(streakAfterFirstRead);
     expect(result.current.streak.lastReadDate).toBe(today);
+  });
+
+  it("serializes overlapping marks and keeps both verses", async () => {
+    const { result } = await renderProgress();
+    const today = getLocalDateKey();
+
+    await act(async () => {
+      await Promise.all([
+        result.current.markVerseAsRead(2, "47"),
+        result.current.markVerseAsRead(2, "48"),
+      ]);
+    });
+
+    expect(result.current.isVerseRead(2, "47")).toBe(true);
+    expect(result.current.isVerseRead(2, "48")).toBe(true);
+    expect(result.current.getVersesReadOnDate(today)).toBe(2);
   });
 
   it("counts a second, different verse without double-crediting the streak", async () => {

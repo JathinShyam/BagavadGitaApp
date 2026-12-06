@@ -82,6 +82,27 @@ describe("light palette contrast (BUG-025)", () => {
   });
 });
 
+describe("glass palette contrast", () => {
+  const glassBackground = Palette.glass.background;
+
+  it.each([
+    ["brandText", Palette.glass.brandText],
+    ["text", Palette.glass.text],
+    ["textMuted", Palette.glass.textMuted],
+    ["streakFlame", Palette.glass.streakFlame],
+    ["streakFrozen", Palette.glass.streakFrozen],
+  ])("%s passes AA on the glass canvas and a translucent-white surface", (_name, color) => {
+    expect(contrastRatio(color, glassBackground)).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(contrastRatio(color, "#FFFFFF")).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it("keeps the glass CTA label legible", () => {
+    expect(
+      contrastRatio(Palette.glass.onPrimary, Palette.glass.brandText)
+    ).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+});
+
 describe("dark palette contrast", () => {
   const { background, surface, surfaceElevated } = Palette.dark;
 
