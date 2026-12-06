@@ -1,14 +1,27 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
+import { AccessibilityInfo, useColorScheme } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { STORAGE_KEYS } from "@/constants/storage-keys";
 
-type ThemeMode = "light" | "dark";
+export type ThemeMode = "light" | "dark" | "system" | "glass";
+export type ResolvedTheme = "light" | "dark" | "glass";
+
+const VALID_THEMES: ThemeMode[] = ["light", "dark", "system", "glass"];
+
+export function isThemeMode(value: string | null | undefined): value is ThemeMode {
+  return !!value && (VALID_THEMES as string[]).includes(value);
+}
 
 interface ThemeContextType {
   theme: ThemeMode;
+  /** Concrete theme used for colours (system resolved, glass preserved). */
+  resolvedTheme: ResolvedTheme;
+  /** Solid surfaces instead of blur (manual override or system setting). */
+  reduceTransparency: boolean;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
+  setReduceTransparency: (value: boolean) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -26,42 +39,73 @@ interface ThemeProviderProps {
 }
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
-  const [theme, setThemeState] = useState<ThemeMode>("dark");
+  // New installs follow the OS. Existing light/dark preferences are preserved.
+  const [theme, setThemeState] = useState<ThemeMode>("system");
+  const [reduceTransparency, setReduceTransparencyState] = useState(false);
+  const systemScheme = useColorScheme();
+
+  const resolvedTheme: ResolvedTheme =
+    theme === "system" ? (systemScheme === "dark" ? "dark" : "light") : theme;
 
   useEffect(() => {
-    // Load saved theme from storage
     const loadTheme = async () => {
       try {
         const savedTheme = await AsyncStorage.getItem(STORAGE_KEYS.THEME);
-        if (savedTheme) {
-          setThemeState(savedTheme as ThemeMode);
+        if (isThemeMode(savedTheme)) {
+          setThemeState(savedTheme);
         }
       } catch (error) {
         console.error("Error loading theme:", error);
+      }
+
+      try {
+        const savedTransparency = await AsyncStorage.getItem(
+          STORAGE_KEYS.REDUCE_TRANSPARENCY
+        );
+        if (savedTransparency === "true" || savedTransparency === "false") {
+          setReduceTransparencyState(savedTransparency === "true");
+        } else {
+          const systemReduce = await AccessibilityInfo.isReduceTransparencyEnabled?.();
+          if (typeof systemReduce === "boolean") {
+            setReduceTransparencyState(systemReduce);
+          }
+        }
+      } catch {
+        // Accessibility API unavailable; keep solid fallback off.
       }
     };
 
     loadTheme();
   }, []);
 
-  const setTheme = async (newTheme: ThemeMode) => {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEYS.THEME, newTheme);
-      setThemeState(newTheme);
-    } catch (error) {
+  const setTheme = (newTheme: ThemeMode) => {
+    setThemeState(newTheme);
+    AsyncStorage.setItem(STORAGE_KEYS.THEME, newTheme).catch((error) => {
       console.error("Error saving theme:", error);
-    }
+    });
+  };
+
+  const setReduceTransparency = (value: boolean) => {
+    setReduceTransparencyState(value);
+    AsyncStorage.setItem(
+      STORAGE_KEYS.REDUCE_TRANSPARENCY,
+      value ? "true" : "false"
+    ).catch((error) => {
+      console.error("Error saving transparency preference:", error);
+    });
   };
 
   const toggleTheme = () => {
-    const newTheme = theme === "dark" ? "light" : "dark";
-    setTheme(newTheme);
+    setTheme(resolvedTheme === "dark" ? "light" : "dark");
   };
 
   const value = {
     theme,
+    resolvedTheme,
+    reduceTransparency,
     toggleTheme,
     setTheme,
+    setReduceTransparency,
   };
 
   return (

@@ -124,9 +124,12 @@ export function getDailyVerseNotificationContent(
   verseId: string;
 } {
   const title = translate(language, "notifications.dailyTitle");
+  // Lead with the sloka: it is the reason the reader opens the notification.
+  // The meaning belongs inside the app, not as a prose blurb in the tray.
   const rawBody =
-    verse.meaning ??
-    (verse.sloka ? verse.sloka.replace(/\n/g, " ").replace(/\s+/g, " ").trim() : "");
+    (verse.sloka ? verse.sloka.replace(/\n/g, " ").replace(/\s+/g, " ").trim() : "") ||
+    verse.meaning ||
+    "";
   const body = rawBody
     ? truncate(rawBody, MAX_BODY_LENGTH)
     : translate(language, "notifications.openApp");

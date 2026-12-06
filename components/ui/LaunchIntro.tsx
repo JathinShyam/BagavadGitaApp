@@ -13,7 +13,6 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 
-import { haptics } from "@/lib/haptics";
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Duration, Spring } from "@/theme/motion";
@@ -34,7 +33,7 @@ type Props = {
  */
 export function LaunchIntro({ onFinish }: Props) {
   const { colors, isDark } = useAppTheme();
-  const { language } = useContentLanguage();
+  const { uiLanguage } = useContentLanguage();
   const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
 
@@ -69,41 +68,39 @@ export function LaunchIntro({ onFinish }: Props) {
       return;
     }
 
-    haptics.light();
-
-    ringOpacity.value = withTiming(1, { duration: 420 });
+    ringOpacity.value = withTiming(1, { duration: 300 });
     ringScale.value = withSequence(
-      withTiming(1.08, { duration: 900, easing: Easing.out(Easing.cubic) }),
-      withTiming(1, { duration: 500, easing: Easing.inOut(Easing.quad) })
+      withTiming(1.08, { duration: 420, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: 240, easing: Easing.inOut(Easing.quad) })
     );
 
-    markOpacity.value = withDelay(180, withTiming(1, { duration: 380 }));
+    markOpacity.value = withDelay(100, withTiming(1, { duration: 260 }));
     markScale.value = withDelay(
-      180,
+      100,
       withSpring(1, Spring.bouncy)
     );
 
-    titleOpacity.value = withDelay(420, withTiming(1, { duration: 450 }));
+    titleOpacity.value = withDelay(240, withTiming(1, { duration: 280 }));
     titleY.value = withDelay(
-      420,
+      240,
       withSpring(0, Spring.gentle)
     );
 
     lineScale.value = withDelay(
-      560,
+      340,
       withTiming(1, {
-        duration: 520,
+        duration: 280,
         easing: Easing.out(Easing.cubic),
       })
     );
 
-    subtitleOpacity.value = withDelay(620, withTiming(1, { duration: 420 }));
+    subtitleOpacity.value = withDelay(400, withTiming(1, { duration: 260 }));
 
     const finish = () => onFinish();
 
     overlayOpacity.value = withDelay(
-      1680,
-      withTiming(0, { duration: 520, easing: Easing.inOut(Easing.quad) }, (finished) => {
+      620,
+      withTiming(0, { duration: 280, easing: Easing.inOut(Easing.quad) }, (finished) => {
         if (finished) runOnJS(finish)();
       })
     );
@@ -141,7 +138,7 @@ export function LaunchIntro({ onFinish }: Props) {
 
   return (
     <Animated.View
-      pointerEvents="auto"
+      pointerEvents="none"
       style={[
         StyleSheet.absoluteFill,
         styles.root,
@@ -193,13 +190,13 @@ export function LaunchIntro({ onFinish }: Props) {
                 color: colors.brandText,
                 // Playfair is Latin-only; Indic titles use the platform serif.
                 fontFamily:
-                  language === "en" ? "PlayfairDisplay_700Bold" : undefined,
+                  uiLanguage === "en" ? "PlayfairDisplay_700Bold" : undefined,
                 // Latin-only tracking; Indic scripts need their conjuncts intact.
-                letterSpacing: language === "en" ? 0.5 : 0,
+                letterSpacing: uiLanguage === "en" ? 0.5 : 0,
               },
             ]}
           >
-            {getAppTitle(language)}
+            {getAppTitle(uiLanguage)}
           </Text>
           <Animated.View
             style={[styles.rule, lineStyle, { backgroundColor: colors.primary }]}
@@ -210,7 +207,7 @@ export function LaunchIntro({ onFinish }: Props) {
           <Text
             style={[
               styles.english,
-              { color: colors.textMuted, letterSpacing: tracking(language, 2) },
+              { color: colors.textMuted, letterSpacing: tracking(uiLanguage, 2) },
             ]}
           >
             {t("launchIntro.subtitle")}

@@ -2,14 +2,23 @@ import { useTheme } from "@/context/theme-context";
 import { Palette } from "@/theme/design-tokens";
 
 export const useAppTheme = () => {
-  const { theme } = useTheme();
+  const { theme, resolvedTheme, reduceTransparency } = useTheme();
 
-  const colors = theme === "dark" ? Palette.dark : Palette.light;
+  const colors =
+    resolvedTheme === "dark"
+      ? Palette.dark
+      : resolvedTheme === "glass"
+        ? Palette.glass
+        : Palette.light;
 
   return {
     colors,
-    isDark: theme === "dark",
-    isLight: theme === "light",
+    theme,
+    resolvedTheme,
+    reduceTransparency,
+    isDark: resolvedTheme === "dark",
+    isLight: resolvedTheme === "light",
+    isGlass: resolvedTheme === "glass",
   };
 };
 

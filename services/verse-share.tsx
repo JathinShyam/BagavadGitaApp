@@ -2,7 +2,13 @@ import { captureRef } from "react-native-view-shot";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import React from "react";
-import { Platform, Share, View, type ViewStyle } from "react-native";
+import {
+  Platform,
+  Share,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from "react-native";
 
 import { ShareCard } from "@/components/verse/ShareCard";
 import { StreakShareCard } from "@/components/verse/StreakShareCard";
@@ -90,16 +96,42 @@ export async function shareImage(
  * Returns false when there is nothing to capture or no share sheet available.
  */
 export async function shareVerseCard(
-  viewRef: React.RefObject<View | null>,
+  viewRef: React.RefObject<ViewInstance | null>,
   verseId: string,
   caption: string,
   language: ContentLanguage = DEFAULT_CONTENT_LANGUAGE
 ): Promise<boolean> {
+  const message = `${caption}\n${SHARE_URLS.verse(verseId)}`;
+
+  // Web cannot capture the offscreen card without html2canvas; share the
+  // caption and deep link instead of throwing from captureRef.
+  if (Platform.OS === "web") {
+    const nav = globalThis.navigator as
+      | (Navigator & { share?: (data: ShareData) => Promise<void> })
+      | undefined;
+    try {
+      if (nav?.share) {
+        await nav.share({
+          title: caption,
+          text: message,
+          url: SHARE_URLS.verse(verseId),
+        });
+        return true;
+      }
+      if (nav?.clipboard?.writeText) {
+        await nav.clipboard.writeText(message);
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
   const view = viewRef.current;
   if (!view) return false;
 
   const uri = await captureShareCardRef(view);
-  const message = `${caption}\n${SHARE_URLS.verse(verseId)}`;
 
   if (Platform.OS === "ios") {
     await Share.share({ message, url: uri });
@@ -112,7 +144,7 @@ export async function shareVerseCard(
 }
 
 export const ShareCardView = React.forwardRef<
-  View,
+  ViewInstance,
   React.ComponentProps<typeof ShareCard>
 >(function ShareCardView(props, ref) {
   return (
@@ -123,7 +155,7 @@ export const ShareCardView = React.forwardRef<
 });
 
 export const StreakShareCardView = React.forwardRef<
-  View,
+  ViewInstance,
   React.ComponentProps<typeof StreakShareCard>
 >(function StreakShareCardView(props, ref) {
   return (

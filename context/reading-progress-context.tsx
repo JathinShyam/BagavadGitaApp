@@ -14,6 +14,7 @@ import {
   getStoredPreferences,
   scheduleStreakAtRiskNotification,
 } from "@/lib/daily-verse-notifications";
+import { getCoveredVerseCount } from "@/lib/verse-progress";
 import { computeNextStreak, creditDayAsRead, reconcileStreak } from "@/lib/streak";
 import {
   EMPTY_FREEZES,
@@ -24,42 +25,12 @@ import {
 } from "@/lib/streak-freeze";
 import type {
   LastReadVerse,
+  LastVerseByChapter,
   ReadingActivity,
   ReadingProgress,
   ReadingStreak,
   StreakFreezeState,
 } from "@/types";
-
-/**
- * Converts stored verse keys (e.g. "12-13-14", "3-1-2", "2-47") into unique covered verse
- * numbers for a chapter, so progress reflects actual verse coverage even with combined entries.
- */
-function getCoveredVerseCount(chapterId: number, verseKeys: string[], chapterTotal: number): number {
-  const covered = new Set<number>();
-  const prefix = `${chapterId}-`;
-
-  for (const key of verseKeys) {
-    if (!key.startsWith(prefix)) continue;
-    const suffix = key.slice(prefix.length);
-    if (!suffix) continue;
-    const parts = suffix.split("-").map((n) => Number(n)).filter(Number.isFinite);
-    if (parts.length === 0) continue;
-
-    if (parts.length === 1) {
-      const n = parts[0];
-      if (n >= 1 && n <= chapterTotal) covered.add(n);
-      continue;
-    }
-
-    const start = Math.min(parts[0], parts[parts.length - 1]);
-    const end = Math.max(parts[0], parts[parts.length - 1]);
-    for (let n = start; n <= end; n++) {
-      if (n >= 1 && n <= chapterTotal) covered.add(n);
-    }
-  }
-
-  return covered.size;
-}
 
 export const CHAPTER_VERSES = CHAPTER_VERSE_COUNTS;
 
@@ -91,10 +62,14 @@ interface ReadingProgressContextValue {
   /** Lotus freezes in hand plus the days they have covered. */
   freezes: StreakFreezeState;
   lastReadVerseId: string | null;
+  lastVerseByChapter: LastVerseByChapter;
   setLastReadVerse: (verseId: string) => Promise<void>;
+  getLastVerseForChapter: (chapterId: number | string) => string | null;
   getVersesReadOnDate: (dateKey: string) => number;
   getActivityMap: () => ReadingActivity;
   isDailyGoalComplete: (dateKey?: string) => boolean;
+  dailyGoal: number;
+  setDailyGoal: (goal: 1 | 3 | 5) => Promise<void>;
   isStreakAtRisk: () => boolean;
   /** Re-read the reminder time so the at-risk moment follows Settings. */
   refreshReminderTime: () => Promise<void>;
@@ -114,20 +89,25 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
   const [freezes, setFreezes] = useState<StreakFreezeState>(EMPTY_FREEZES);
   // The reader's own reminder time sets when the flame starts to worry.
   const [atRiskMoment, setAtRiskMoment] = useState(getAtRiskMoment(DEFAULT_REMINDER_TIME));
+  const [dailyGoal, setDailyGoalState] = useState<number>(DAILY_VERSE_GOAL);
   const [lastReadVerse, setLastReadVerseState] = useState<LastReadVerse>({
     verseId: null,
     updatedAt: null,
   });
+  const [lastVerseByChapter, setLastVerseByChapter] = useState<LastVerseByChapter>({});
 
   // Keep latest snapshots for serialized markVerseAsRead writes.
   const progressRef = useRef(progress);
   const activityRef = useRef(activity);
   const streakRef = useRef(streak);
   const freezesRef = useRef(freezes);
+  const lastVerseByChapterRef = useRef(lastVerseByChapter);
+  const markQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   progressRef.current = progress;
   activityRef.current = activity;
   streakRef.current = streak;
   freezesRef.current = freezes;
+  lastVerseByChapterRef.current = lastVerseByChapter;
 
   const loadProgress = useCallback(async () => {
     try {
@@ -138,6 +118,8 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
         storedActivity,
         storedFreezes,
         storedReminderTime,
+        storedLastByChapter,
+        storedDailyGoal,
       ] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.READING_PROGRESS),
         AsyncStorage.getItem(STORAGE_KEYS.READING_STREAK),
@@ -145,7 +127,14 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
         AsyncStorage.getItem(STORAGE_KEYS.READING_ACTIVITY),
         loadStreakFreezes(),
         AsyncStorage.getItem(STORAGE_KEYS.DAILY_VERSE_NOTIFICATION_TIME),
+        AsyncStorage.getItem(STORAGE_KEYS.LAST_VERSE_BY_CHAPTER),
+        AsyncStorage.getItem(STORAGE_KEYS.DAILY_VERSE_GOAL),
       ]);
+
+      const parsedGoal = Number(storedDailyGoal);
+      if (parsedGoal === 1 || parsedGoal === 3 || parsedGoal === 5) {
+        setDailyGoalState(parsedGoal);
+      }
 
       setAtRiskMoment(
         getAtRiskMoment(storedReminderTime ?? DEFAULT_REMINDER_TIME)
@@ -192,6 +181,34 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
             verseId: parsed.verseId ?? null,
             updatedAt: parsed.updatedAt ?? null,
           });
+        } catch {}
+      }
+
+      if (storedLastByChapter) {
+        try {
+          const parsed = JSON.parse(storedLastByChapter) as LastVerseByChapter;
+          setLastVerseByChapter(parsed ?? {});
+        } catch {}
+      } else if (storedLastRead) {
+        // One-time migration for installs that only have the global pointer.
+        try {
+          const parsed = JSON.parse(storedLastRead) as LastReadVerse;
+          if (parsed.verseId) {
+            const chapterId = parsed.verseId.split("-")[0];
+            if (chapterId) {
+              const migrated: LastVerseByChapter = {
+                [chapterId]: {
+                  verseId: parsed.verseId,
+                  updatedAt: parsed.updatedAt ?? new Date().toISOString(),
+                },
+              };
+              setLastVerseByChapter(migrated);
+              AsyncStorage.setItem(
+                STORAGE_KEYS.LAST_VERSE_BY_CHAPTER,
+                JSON.stringify(migrated)
+              ).catch(() => {});
+            }
+          }
         } catch {}
       }
       if (storedActivity) {
@@ -280,8 +297,26 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
     }
   }, []);
 
+  const saveLastVerseByChapter = useCallback(async (data: LastVerseByChapter) => {
+    try {
+      await AsyncStorage.setItem(
+        STORAGE_KEYS.LAST_VERSE_BY_CHAPTER,
+        JSON.stringify(data)
+      );
+    } catch (error) {
+      console.error("Error saving per-chapter reading positions:", error);
+    }
+  }, []);
+
+  const getLastVerseForChapter = useCallback(
+    (chapterId: number | string) =>
+      lastVerseByChapterRef.current[String(chapterId)]?.verseId ?? null,
+    []
+  );
+
   const markVerseAsRead = useCallback(
-    async (chapterId: number, verseNumber: string): Promise<MarkVerseAsReadResult> => {
+    (chapterId: number, verseNumber: string): Promise<MarkVerseAsReadResult> => {
+      const run = async (): Promise<MarkVerseAsReadResult> => {
       const chapterKey = chapterId.toString();
       const verseKey = `${chapterId}-${verseNumber}`;
       const totalVerses = CHAPTER_VERSES[chapterId] || 0;
@@ -310,8 +345,8 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
       // streak is saved below, so tomorrow's nudge carries the new count.
 
       const dailyGoalJustCompleted =
-        (currentActivity[todayKey] ?? 0) < DAILY_VERSE_GOAL &&
-        (nextActivity[todayKey] ?? 0) >= DAILY_VERSE_GOAL;
+        (currentActivity[todayKey] ?? 0) < dailyGoal &&
+        (nextActivity[todayKey] ?? 0) >= dailyGoal;
 
       const currentStreak = streakRef.current;
       const nextStreak = computeNextStreak(currentStreak, todayKey);
@@ -373,8 +408,12 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
         currentStreak: nextStreak.currentStreak,
         dailyGoalJustCompleted,
       };
+      };
+      const queued = markQueueRef.current.then(run);
+      markQueueRef.current = queued.catch(() => {});
+      return queued;
     },
-    [saveProgress, saveActivity, saveStreak]
+    [saveProgress, saveActivity, saveStreak, dailyGoal]
   );
 
   const isVerseRead = useCallback(
@@ -461,13 +500,18 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
     setStreak(emptyStreak);
     setFreezes(EMPTY_FREEZES);
     setLastReadVerseState(emptyLastRead);
+    lastVerseByChapterRef.current = {};
+    setLastVerseByChapter({});
     try {
       await AsyncStorage.multiRemove([
         STORAGE_KEYS.READING_PROGRESS,
         STORAGE_KEYS.READING_STREAK,
         STORAGE_KEYS.READING_ACTIVITY,
         STORAGE_KEYS.LAST_READ_VERSE,
+        STORAGE_KEYS.LAST_VERSE_BY_CHAPTER,
         STORAGE_KEYS.STREAK_FREEZES,
+        STORAGE_KEYS.ACTIVE_PATH,
+        STORAGE_KEYS.PATH_PROGRESS,
       ]);
     } catch (error) {
       console.error("Error resetting reading progress:", error);
@@ -481,9 +525,21 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
         updatedAt: new Date().toISOString(),
       };
       setLastReadVerseState(payload);
+
+      const chapterId = verseId.split("-")[0];
+      if (chapterId) {
+        const nextMap: LastVerseByChapter = {
+          ...lastVerseByChapterRef.current,
+          [chapterId]: { verseId, updatedAt: payload.updatedAt ?? new Date().toISOString() },
+        };
+        lastVerseByChapterRef.current = nextMap;
+        setLastVerseByChapter(nextMap);
+        await saveLastVerseByChapter(nextMap);
+      }
+
       await saveLastReadVerse(payload);
     },
-    [saveLastReadVerse]
+    [saveLastReadVerse, saveLastVerseByChapter]
   );
 
   const getVersesReadOnDate = useCallback(
@@ -510,14 +566,23 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
   const isDailyGoalComplete = useCallback(
     (dateKey?: string) => {
       const key = dateKey ?? getLocalDateKey();
-      return (activity[key] ?? 0) >= DAILY_VERSE_GOAL;
+      return (activity[key] ?? 0) >= dailyGoal;
     },
-    [activity]
+    [activity, dailyGoal]
   );
+
+  const setDailyGoal = useCallback(async (goal: 1 | 3 | 5) => {
+    setDailyGoalState(goal);
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.DAILY_VERSE_GOAL, String(goal));
+    } catch {
+      // The in-memory preference still applies for this session.
+    }
+  }, []);
 
   const isStreakAtRisk = useCallback(() => {
     const today = getLocalDateKey();
-    if ((activity[today] ?? 0) > 0) return false;
+    if ((activity[today] ?? 0) >= dailyGoal) return false;
     if (!streak.lastReadDate || streak.currentStreak <= 0) return false;
     const yesterday = addDaysToDateKey(today, -1);
     if (streak.lastReadDate !== yesterday) return false;
@@ -525,7 +590,7 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
     const now = new Date();
     const minutesNow = now.getHours() * 60 + now.getMinutes();
     return minutesNow >= atRiskMoment.hour * 60 + atRiskMoment.minute;
-  }, [activity, streak, atRiskMoment]);
+  }, [activity, streak, atRiskMoment, dailyGoal]);
 
   const value: ReadingProgressContextValue = {
     progress,
@@ -543,10 +608,14 @@ export function ReadingProgressProvider({ children }: { children: React.ReactNod
     streak,
     freezes,
     lastReadVerseId: lastReadVerse.verseId,
+    lastVerseByChapter,
     setLastReadVerse,
+    getLastVerseForChapter,
     getVersesReadOnDate,
     getActivityMap,
     isDailyGoalComplete,
+    dailyGoal,
+    setDailyGoal,
     isStreakAtRisk,
     refreshReminderTime,
   };

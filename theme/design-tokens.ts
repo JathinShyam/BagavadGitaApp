@@ -1,10 +1,19 @@
 // Design tokens for the app UI
+/** Bold action labels (settings rows, Show/Hide, back chips, metadata). */
+export const uiBold = { fontWeight: "700" } as const;
+
+/** Manuscript rules under glass: warm gold hairlines, not white widget rims. */
+export const glassRuleHairline = "rgba(122,87,16,0.18)";
+export const glassRuleStrong = "rgba(122,87,16,0.32)";
+
 export const Palette = {
   light: {
     // Light theme - warm cream/beige colors
     background: "#FFF8E7",
     surface: "#F5F2EA",
     surfaceElevated: "#EFEEE8",
+    /** Near-white dock/sheet surface (prototype --bg-raised). */
+    raised: "#FFFFFF",
     /** Decorative gold: borders, ornaments, fills, rings. Never text. */
     brand: "#B8860B",
     /** Gold for text and meaning-bearing icons (5.07:1 on background). */
@@ -29,11 +38,40 @@ export const Palette = {
     /** Lotus freeze mark (6.88:1). */
     streakFrozen: "#1E5A8A",
   },
+  /**
+   * Glass — Liquid Glass-inspired theme. Surfaces are intentionally
+   * translucent; the GlassSurface component supplies the blur and the opaque
+   * fallback when Reduce Transparency is on.
+   */
+  glass: {
+    background: "#F3EDE0",
+    surface: "rgba(255, 255, 255, 0.50)",
+    surfaceElevated: "rgba(255, 255, 255, 0.68)",
+    raised: "rgba(255, 255, 255, 0.64)",
+    brand: "#B8860B",
+    brandText: "#7A5710",
+    primary: "#8A6410",
+    primarySoft: "#D9B45A",
+    onPrimary: "#FFFFFF",
+    text: "#23211D",
+    textMuted: "#575247",
+    outline: "#B8860B",
+    cardBorder: "rgba(122, 87, 16, 0.32)",
+    success: "#256B2A",
+    warning: "#9A5F00",
+    danger: "#B3261E",
+    streakFlame: "#B23A08",
+    streakAtRisk: "#A93226",
+    streakBroken: "#6F6A60",
+    streakFrozen: "#1B547F",
+  },
   dark: {
     // Dark theme - current dark gold theme
     background: "#0B0A09",
     surface: "#11100E",
     surfaceElevated: "#161512",
+    /** Raised dock/sheet surface (prototype --bg-raised). */
+    raised: "#1A1815",
     /** Decorative gold: borders, ornaments, fills, rings. Never text. */
     brand: "#E6B74A",
     /** Gold for text and meaning-bearing icons (10.58:1 on background). */
@@ -95,7 +133,7 @@ export const Shadows = {
 };
 
 /**
- * The eight named type tokens (motion-and-typography spec §5.3).
+ * The named type tokens: display/UI, Literata reading, and scripture.
  *
  * Tracking is a Latin-only tool and is never baked into a token: call sites
  * that render fixed English chrome opt in with `tracking()`, while localized
@@ -120,9 +158,20 @@ export const Type = {
   },
   /** Latin sloka. Non-Latin content overrides `fontFamily` via `getScriptureFont`. */
   sloka: {
-    fontFamily: "PlayfairDisplay_400Regular_Italic",
-    fontSize: 24,
-    lineHeight: 38,
+    fontFamily: "Literata_400Regular_Italic",
+    fontSize: 22,
+    lineHeight: 36,
+  },
+  /** English reading text: meaning, commentary, long-form prose. */
+  reading: {
+    fontFamily: "Literata_400Regular",
+    fontSize: 16.5,
+    lineHeight: 27,
+  },
+  readingSm: {
+    fontFamily: "Literata_400Regular",
+    fontSize: 14.5,
+    lineHeight: 24,
   },
   body: {
     fontSize: 16,

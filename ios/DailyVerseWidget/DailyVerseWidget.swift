@@ -240,15 +240,15 @@ struct DailyVerseWidgetEntryView: View {
   private func smallLayout(_ day: WidgetDay) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       header(day)
-      Text(day.title)
-        .font(.system(size: 15, weight: .bold, design: .serif))
-        .foregroundStyle(ink)
-        .lineLimit(1)
       Text(day.sloka)
-        .font(.system(size: 13, design: .serif))
-        .foregroundStyle(ink.opacity(0.92))
+        .font(.system(size: 14, design: .serif))
+        .foregroundStyle(ink)
         .lineLimit(3)
         .minimumScaleFactor(0.8)
+      Text(day.title)
+        .font(.system(size: 12, weight: .bold, design: .serif))
+        .foregroundStyle(goldText)
+        .lineLimit(1)
       Spacer(minLength: 2)
       brand
     }
@@ -258,14 +258,10 @@ struct DailyVerseWidgetEntryView: View {
   private func mediumLayout(_ day: WidgetDay) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       header(day)
-      Text(day.title)
-        .font(.system(size: 16, weight: .bold, design: .serif))
-        .foregroundStyle(ink)
-        .lineLimit(1)
       HStack(alignment: .top, spacing: 14) {
         Text(day.sloka)
-          .font(.system(size: 13, design: .serif))
-          .foregroundStyle(ink.opacity(0.92))
+          .font(.system(size: 14, design: .serif))
+          .foregroundStyle(ink)
           .lineLimit(3)
           .minimumScaleFactor(0.8)
           .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -275,6 +271,10 @@ struct DailyVerseWidgetEntryView: View {
           .lineLimit(3)
           .frame(maxWidth: .infinity, alignment: .topLeading)
       }
+      Text(day.title)
+        .font(.system(size: 12, weight: .bold, design: .serif))
+        .foregroundStyle(goldText)
+        .lineLimit(1)
       Spacer(minLength: 2)
       brand
     }
@@ -329,7 +329,7 @@ struct DailyVerseWidgetEntryView: View {
   @ViewBuilder
   private var accessoryInline: some View {
     if let day = entry.day {
-      Text("\(day.title) · \(day.sloka)")
+      Text("\(day.sloka) · \(day.title)")
     } else {
       Text(entry.strings?.refreshTitle ?? appTitle)
     }
@@ -364,13 +364,14 @@ struct DailyVerseWidgetEntryView: View {
   private var accessoryRectangular: some View {
     if let day = entry.day {
       VStack(alignment: .leading, spacing: 1) {
-        Text(day.title)
-          .font(.system(size: 11, weight: .semibold, design: .serif))
-          .lineLimit(1)
         Text(day.sloka)
           .font(.system(size: 11, design: .serif))
           .lineLimit(3)
           .minimumScaleFactor(0.8)
+        Text(day.title)
+          .font(.system(size: 10, weight: .semibold, design: .serif))
+          .foregroundStyle(goldText)
+          .lineLimit(1)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .widgetURL(deepLink(for: day))

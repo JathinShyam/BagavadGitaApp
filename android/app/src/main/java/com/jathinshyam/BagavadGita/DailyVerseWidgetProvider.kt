@@ -234,6 +234,10 @@ class DailyVerseWidgetProvider : AppWidgetProvider() {
     val a11y = buildString {
       append(payload.eyebrow)
       append(". ")
+      if (payload.sloka.isNotBlank()) {
+        append(payload.sloka)
+        append(". ")
+      }
       append(payload.title)
       if (payload.meaning.isNotBlank()) {
         append(". ")

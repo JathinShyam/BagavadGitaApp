@@ -4,7 +4,7 @@ Instructions for AI coding agents working in this repository.
 
 ## What this is
 
-Expo + React Native (SDK 54) scripture app for daily Bhagavad Gita reading: chapters/verses, Explore topics, saved verses, streaks, guided paths, local notifications, share cards, and home-screen widgets (Android shipped; iOS extension built but unverified).
+Expo + React Native (SDK 58) scripture app for daily Bhagavad Gita reading: chapters/verses, Explore topics, saved verses, streaks, local notifications, share cards, and an Android home-screen widget (iOS extension built but unverified).
 
 Package name in npm is `bagavadgita`; app display name is **Bhagavad Gita**. Deep-link scheme: `bagavadgita`.
 
@@ -12,29 +12,30 @@ Package name in npm is `bagavadgita`; app display name is **Bhagavad Gita**. Dee
 
 | Layer | Choice |
 |-------|--------|
-| Framework | Expo 54, RN 0.81, React 19 |
+| Framework | Expo 58, RN 0.88, React 19.3 |
 | Routes | Expo Router (`app/`) |
 | UI | React Native Paper + custom cream/gold theme |
 | Motion | Reanimated + Gesture Handler + Haptics |
 | Persistence | AsyncStorage (`constants/storage-keys.ts`) |
 | Path alias | `@/` → repo root (`tsconfig` / Jest `moduleNameMapper`) |
 
-## Tabs (source of truth)
+## Navigation (source of truth)
 
-Exactly four main tabs in `app/(main)/_layout.tsx`:
+Direction 04 replaced the four-tab bar with **three pillars + a Settings gear**:
 
 1. **Home** (`index`) — daily practice, chapters, streak  
-2. **Explore** — moods / topics  
-3. **Saved** — bookmarks  
-4. **Settings** — theme, notifications, audio  
+2. **Explore** — moods / topics / search
+3. **Saved** — bookmarks and reflections
 
-Do not add Read / Bookmarks / Yoga / Search / Library / Profile tabs.
+**Settings** is a transparent modal sheet at `app/settings.tsx`, opened from the 40×40 gear in the shared `TopBar`. The floating `BottomDock` (`components/navigation/BottomDock.tsx`) is the only bottom navigation; it also hosts the Home “Continue reading” bar. There is no global mini audio strip.
+
+Do not add Read / Bookmarks / Yoga / Search / Library / Profile tabs. Do not reintroduce a Settings tab; the gear is the single entry point.
 
 ## Directory map
 
 ```text
 app/                 # Routes only — keep thin; push logic to lib/hooks/components
-components/          # ui/, verse/, modals/, practice/, home/
+components/          # ui/, verse/, modals/, practice/
 constants/           # routes, storage keys, chapter metadata, topic icons
 context/             # theme + reading progress providers
 data/                # verses, explore categories, reading paths, chapter details
@@ -44,20 +45,20 @@ services/            # share-card capture
 theme/               # design-tokens.ts, screen-styles.ts
 types/               # Verse, progress, notes
 __tests__/           # Jest — category IDs, habit helpers
-docs/                # privacy/terms HTML + README screenshots
+docs/                # README screenshots + store listing
 android/ ios/        # Native projects (widgets on both)
 ```
 
 ## Non-negotiable conventions
 
 1. **Navigation** — Use `ROUTES` / `DEEP_LINKS` from `constants/routes.ts`. No hardcoded `/verses/...` strings in UI.
-2. **Theme** — Use `useAppTheme()` colors. Tokens live in `theme/design-tokens.ts` (`Palette.light` / `Palette.dark`). Primary gold: light `#B8860B`, dark `#E6B74A`. Cream light background `#FFF8E7`.
-3. **Typography** — Use the eight `Type` tokens in `theme/design-tokens.ts` (`display`, `title`, `heading`, `sloka`, `body`, `bodySm`, `label`, `caption`). Headings: Playfair Display (`PlayfairDisplay_400Regular` / `_600SemiBold` / `_700Bold`). Sloka: Playfair Italic for English, platform serif for Indic via `getScriptureFont()` (`lib/scripture-font.ts`). Body/UI: system default (do not reintroduce Inter/Roboto stacks). **Tracking is Latin-only** — never set `letterSpacing` on scripture or localized content; it breaks Indic conjuncts (BUG-026).
+2. **Theme** — Use `useAppTheme()` colors. Tokens live in `theme/design-tokens.ts` (`Palette.light` / `Palette.dark` / `Palette.glass`). Modes: `light`, `dark`, `system`, `glass` (Glass is opt-in). Primary gold: light `#B8860B`, dark `#E6B74A`, glass `#7A5710` for text. Cream light background `#FFF8E7`. Use `GlassSurface` for glass chrome; iOS gets native blur, Android uses the documented translucent fallback. Respect `reduceTransparency`.
+3. **Typography** — Use the named `Type` tokens in `theme/design-tokens.ts` (`display`, `title`, `heading`, `sloka`, `reading`, `readingSm`, `body`, `bodySm`, `label`, `caption`). Headings: Playfair Display. English reading (sloka, meaning, commentary): **Literata** (`Literata_400Regular` / `_400Regular_Italic`); platform serif for Indic via `getScriptureFont()`. Body/UI: system default (do not reintroduce Inter/Roboto stacks). **Tracking is Latin-only** — never set `letterSpacing` on scripture or localized content; it breaks Indic conjuncts (BUG-026).
 4. **Storage keys** — Add new AsyncStorage keys only via `constants/storage-keys.ts`.
 5. **Verse IDs** — Format `"{chapter}-{verse_number}"` (e.g. `2-47`, `16-1-3`). Explore category verse lists must exist in catalog; covered by `__tests__/category-verse-ids.test.ts`.
-6. **Content language** — Scripture body is under `verse.content[lang]` (`te` | `en` | `hi` | `ta`). Resolve via `lib/verse-content.ts` and `useContentLanguage()`. Preference key: `STORAGE_KEYS.CONTENT_LANGUAGE`. Do not read `teluguSloka` (removed). Chapter intros: `descriptions[lang]` via `getChapterDescription()`.
+6. **Language axes** — Scripture body uses `contentLanguage` under `verse.content[lang]` (`te` | `en` | `hi` | `ta`), resolved via `lib/verse-content.ts` and `useContentLanguage().language`. App chrome/headings use `uiLanguage` from the same provider; `useTranslation()` is bound to it. Preference keys: `STORAGE_KEYS.CONTENT_LANGUAGE` and `STORAGE_KEYS.UI_LANGUAGE`. Chapter/topic/path names follow content language; tabs/buttons follow UI language. Do not read `teluguSloka` (removed). Chapter intros: `descriptions[lang]` via `getChapterDescription()`.
 7. **Screens stay readable** — Prefer shared pieces in `components/ui` (`GoldCard`, `OrnamentalDivider`, `DiamondDivider`, `IOSToggle`, `ScreenCornerArt`) over one-off chrome.
-8. **Visual truth** — README previews: `docs/screenshots/01-home.jpg` … `06-settings.jpg`. Match cream/gold light UI and 4-tab bar when editing marketing shots.
+8. **Visual truth** — README previews: `docs/screenshots/01-home.jpg` … `06-settings.jpg`. Match cream/gold light UI and the 3-pillar floating dock when editing marketing shots.
 9. **Scope** — Change only what the task needs. No drive-by refactors, no unsolicited README novels, no commit unless asked.
 
 ## Feature touchpoints
@@ -68,6 +69,8 @@ android/ ios/        # Native projects (widgets on both)
 | Notifications (30-day DATE window) | `lib/daily-verse-notifications.ts`, `lib/notification-availability.ts` |
 | Widget sync | `lib/widget-data.ts`, Android `DailyVerseWidgetProvider.kt` / `WidgetDataModule.kt` |
 | Reading paths | `lib/reading-paths.ts`, `data/reading-paths.ts` |
+| Chapter audio queue | `context/audio-queue-context.tsx`, `components/verse/VerseFolioBody.tsx` |
+| Reflections | `app/(main)/saved.tsx`, `lib/verse-notes.ts` |
 | Progress / streak | `hooks/useReadingProgress.ts`, `context/reading-progress-context.tsx` |
 | Share cards | `services/verse-share.tsx`, `components/verse/ShareCard.tsx` |
 | Explore topics | `data/explore-categories.ts`, `constants/topic-icons.ts` |
@@ -82,10 +85,12 @@ npm run start          # Expo dev server
 npm run android        # Native Android
 npm run ios            # Native iOS
 npm run lint
-npm run test           # Jest (watchAll)
+npm run test           # Jest (one-shot)
+npm run test:watch
+npx expo-doctor
 ```
 
-Android notifications need a **dev build**, not Expo Go (`lib/notification-availability.ts`).
+Use Node 22.13+ and JDK 17+ for Android native builds. Android notifications need a **dev build**, not Expo Go (`lib/notification-availability.ts`).
 
 After Reanimated/worklets upgrades: clear cache / rebuild native (`README` troubleshooting).
 
@@ -109,10 +114,6 @@ After Reanimated/worklets upgrades: clear cache / rebuild native (`README` troub
 | [AGENTS.md](AGENTS.md) | This file — always-on project orientation |
 | [.cursor/rules/](.cursor/rules/) | Persistent Cursor rules (core / UI / verse data) |
 | [.cursor/skills/](.cursor/skills/) | Task skills (UI polish, verse content, practice systems) |
-| [docs/reviews/](docs/reviews/) | Deep audits (product + competitors; motion + typography) — reference |
-| [docs/bugs/](docs/bugs/) | Sprint tasks, one per bug, sub-agent ready |
 | [docs/store/listing.md](docs/store/listing.md) | Store listing copy — the single source for both stores |
 
 Read the matching skill when the user asks for UI polish, verse/category content changes, or practice/notification/widget work.
-
-**Before touching the streak, daily verse, notifications, widget, bundle size, motion, or typography — read [`docs/reviews/`](docs/reviews/README.md).** The findings there are already written up as sprint tasks in [`docs/bugs/`](docs/bugs/README.md) (BUG-015 … BUG-027); pick those up rather than re-deriving them.

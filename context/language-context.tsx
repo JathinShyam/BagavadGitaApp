@@ -11,10 +11,13 @@ import {
 } from "@/constants/languages";
 
 interface LanguageContextType {
+  /** Scripture body language (sloka, meaning, commentary, chapter/topic names). */
   language: ContentLanguage;
   languageOption: ContentLanguageOption;
-  /** Resolves after the choice is persisted, so dependent work reads it back. */
+  /** App chrome / headings language (tabs, buttons, section titles). */
+  uiLanguage: ContentLanguage;
   setLanguage: (language: ContentLanguage) => Promise<void>;
+  setUiLanguage: (language: ContentLanguage) => Promise<void>;
 }
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
@@ -27,18 +30,37 @@ export function useContentLanguage() {
   return context;
 }
 
+export function useUiLanguage() {
+  return useContentLanguage().uiLanguage;
+}
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<ContentLanguage>(DEFAULT_CONTENT_LANGUAGE);
+  const [uiLanguage, setUiLanguageState] = useState<ContentLanguage>(DEFAULT_CONTENT_LANGUAGE);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const saved = await AsyncStorage.getItem(STORAGE_KEYS.CONTENT_LANGUAGE);
-        if (isContentLanguage(saved)) {
-          setLanguageState(saved);
+        const [savedContent, savedUi] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEYS.CONTENT_LANGUAGE),
+          AsyncStorage.getItem(STORAGE_KEYS.UI_LANGUAGE),
+        ]);
+
+        const content = isContentLanguage(savedContent)
+          ? savedContent
+          : DEFAULT_CONTENT_LANGUAGE;
+        setLanguageState(content);
+
+        if (isContentLanguage(savedUi)) {
+          setUiLanguageState(savedUi);
+        } else {
+          // One-time migration: existing installs keep the same language for
+          // both axes until the reader separates them in Settings.
+          setUiLanguageState(content);
+          AsyncStorage.setItem(STORAGE_KEYS.UI_LANGUAGE, content).catch(() => {});
         }
       } catch (error) {
-        console.error("Error loading content language:", error);
+        console.error("Error loading languages:", error);
       }
     };
     load();
@@ -53,13 +75,24 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const setUiLanguage = async (next: ContentLanguage) => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.UI_LANGUAGE, next);
+      setUiLanguageState(next);
+    } catch (error) {
+      console.error("Error saving UI language:", error);
+    }
+  };
+
   const value = useMemo(
     () => ({
       language,
       languageOption: getLanguageOption(language),
+      uiLanguage,
       setLanguage,
+      setUiLanguage,
     }),
-    [language]
+    [language, uiLanguage]
   );
 
   return (

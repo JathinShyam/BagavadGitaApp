@@ -14,6 +14,7 @@ import { useAppTheme } from "@/hooks/useAppTheme";
 import { useContentLanguage } from "@/context/language-context";
 import { useTranslation } from "@/hooks/useTranslation";
 import { INTL_LOCALES, WEEKDAY_INITIALS } from "@/lib/i18n";
+import { getDisplayFont } from "@/lib/display-font";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { WeekHeatmap } from "@/components/practice/WeekHeatmap";
 import { Duration, Ease } from "@/theme/motion";
@@ -76,9 +77,9 @@ export function PracticeCalendarModal({
   onClose,
 }: Props) {
   const { colors } = useAppTheme();
-  const { language } = useContentLanguage();
+  const { uiLanguage } = useContentLanguage();
   const { t } = useTranslation();
-  const weekdays = WEEKDAY_INITIALS[language];
+  const weekdays = WEEKDAY_INITIALS[uiLanguage];
   const reducedMotion = useReducedMotion();
   // One shared angle for every wheel: a turned wheel is a day turning.
   const spin = useSharedValue(0);
@@ -113,8 +114,11 @@ export function PracticeCalendarModal({
 
   const monthLabel = useMemo(() => {
     const now = new Date();
-    return now.toLocaleString(INTL_LOCALES[language], { month: "long", year: "numeric" });
-  }, [language]);
+    return now.toLocaleString(INTL_LOCALES[uiLanguage], {
+      month: "long",
+      year: "numeric",
+    });
+  }, [uiLanguage]);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -123,7 +127,12 @@ export function PracticeCalendarModal({
           style={[styles.sheet, { backgroundColor: colors.surface }]}
           onPress={(e) => e.stopPropagation()}
         >
-          <Text style={[styles.sheetTitle, { color: colors.text }]}>
+          <Text
+            style={[
+              styles.sheetTitle,
+              { color: colors.text, fontFamily: getDisplayFont(uiLanguage) },
+            ]}
+          >
             {t("calendar.title")}
           </Text>
           <Text style={[styles.monthLabel, { color: colors.textMuted }]}>
@@ -246,7 +255,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   wheelMid: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     margin: 5,
     borderRadius: 999,
     borderWidth: 1.5,

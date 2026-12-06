@@ -23,10 +23,10 @@ export const CONTENT_LANGUAGES: ContentLanguageOption[] = [
 
 /** Home brand bar / product name in each content language. */
 export const APP_TITLES: Record<ContentLanguage, string> = {
-  te: "భగవద్గీత",
-  en: "Bhagavad Gita",
-  hi: "भगवद्गीता",
-  ta: "பகவத் கீதை",
+  te: "గీతా జ్యోతి",
+  en: "Gita Jyoti",
+  hi: "गीता ज्योति",
+  ta: "கீதா ஜோதி",
 };
 
 /** Default when nothing is stored. Chosen in onboarding; changeable in Settings. */

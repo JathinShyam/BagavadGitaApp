@@ -4,8 +4,10 @@ import {
   StyleSheet,
   Dimensions,
   FlatList,
+  Image,
   Pressable,
   Alert,
+  Linking,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from "react-native";
@@ -27,12 +29,15 @@ import Animated, {
 import { haptics } from "@/lib/haptics";
 import { SelectableChip } from "@/components/ui/SelectableChip";
 import { useAppTheme } from "@/hooks/useAppTheme";
+import { uiBold } from "@/theme/design-tokens";
 import { ROUTES } from "@/constants/routes";
 import { STORAGE_KEYS } from "@/constants/storage-keys";
 import { CONTENT_LANGUAGES, getAppTitle } from "@/constants/languages";
 import { useContentLanguage } from "@/context/language-context";
+import { useReadingProgress } from "@/hooks/useReadingProgress";
 import { useTranslation } from "@/hooks/useTranslation";
 import { getLanguageLabel, INTL_LOCALES, tracking, type Translator } from "@/lib/i18n";
+import { getDisplayFont } from "@/lib/display-font";
 import {
   requestNotificationPermissions,
   scheduleNextDailyVerseNotification,
@@ -40,6 +45,7 @@ import {
 } from "@/lib/daily-verse-notifications";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const ORNAMENT = require("../assets/images/ornament-lotus-divider.png");
 
 const REMINDER_TIMES = ["07:00", "08:00", "09:00"] as const;
 
@@ -141,8 +147,9 @@ function formatChipLabel(time: string, locale: string): string {
 
 export default function OnboardingScreen() {
   const { colors } = useAppTheme();
-  const { language, setLanguage } = useContentLanguage();
+  const { language, setLanguage, uiLanguage, setUiLanguage } = useContentLanguage();
   const { t } = useTranslation();
+  const { dailyGoal, setDailyGoal } = useReadingProgress();
   const slides = useMemo(() => getSlides(t), [t]);
   const insets = useSafeAreaInsets();
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -163,9 +170,13 @@ export default function OnboardingScreen() {
   };
 
   const goToNextSlide = () => {
-    if (currentIndex < slides.length - 1) {
-      flatListRef.current?.scrollToIndex({ index: currentIndex + 1 });
-    }
+    if (currentIndex >= slides.length - 1) return;
+    const nextIndex = currentIndex + 1;
+    flatListRef.current?.scrollToOffset({
+      offset: nextIndex * SCREEN_WIDTH,
+      animated: true,
+    });
+    setCurrentIndex(nextIndex);
   };
 
   const completeOnboarding = async () => {
@@ -192,7 +203,14 @@ export default function OnboardingScreen() {
         // finding P1), otherwise the tap appears to do nothing.
         Alert.alert(
           t("settings.notificationsDisabledTitle"),
-          t("settings.notificationsDisabledBody")
+          t("settings.notificationsDisabledBody"),
+          [
+            { text: t("common.cancel"), style: "cancel" },
+            {
+              text: t("settings.openSystemSettings"),
+              onPress: () => Linking.openSettings().catch(() => {}),
+            },
+          ]
         );
       }
     } catch (error) {
@@ -217,88 +235,151 @@ export default function OnboardingScreen() {
   const isReminderSlide = slides[currentIndex]?.kind === "reminder";
 
   const renderSlide = ({ item }: { item: OnboardingSlide; index: number }) => {
+    const isLanguageSlide = item.kind === "language";
+
     return (
       <View style={[styles.slide, { width: SCREEN_WIDTH, height: listHeight }]}>
-        <View
-          style={[
-            styles.iconContainer,
-            { backgroundColor: colors.primary + "14" },
-          ]}
-        >
-          <Ionicons name={item.icon} size={40} color={colors.brandText} />
-        </View>
-
-        <View style={styles.textContainer}>
-          <Text
+        {isLanguageSlide ? (
+          <View style={styles.languageHeader}>
+            <Image source={ORNAMENT} style={styles.languageOrnament} resizeMode="contain" />
+            <Text
+              style={[
+                styles.languageTitle,
+                { color: colors.brandText, fontFamily: getDisplayFont(uiLanguage) },
+              ]}
+            >
+              {getAppTitle(uiLanguage)}
+            </Text>
+            <Text style={[styles.languageBody, { color: colors.textMuted }]}>
+              {t("onboarding.firstRunBody")}
+            </Text>
+          </View>
+        ) : (
+          <View
             style={[
-              styles.title,
-              { color: colors.textMuted, letterSpacing: tracking(language, 0.8) },
+              styles.iconContainer,
+              { backgroundColor: colors.primary + "14" },
             ]}
           >
-            {item.title}
-          </Text>
-          <Text style={[styles.subtitle, { color: colors.brandText }]}>
-            {item.kind === "language" ? getAppTitle(language) : item.subtitle}
-          </Text>
-          <Text style={[styles.description, { color: colors.textMuted }]}>
-            {item.description}
-          </Text>
+            <Ionicons name={item.icon} size={40} color={colors.brandText} />
+          </View>
+        )}
+
+        <View style={styles.textContainer}>
+          {!isLanguageSlide && (
+            <>
+              <Text
+                style={[
+                  styles.title,
+                  { color: colors.textMuted, letterSpacing: tracking(language, 0.8) },
+                ]}
+              >
+                {item.title}
+              </Text>
+              <Text
+                style={[
+                  styles.subtitle,
+                  { color: colors.brandText, fontFamily: getDisplayFont(uiLanguage) },
+                ]}
+              >
+                {item.subtitle}
+              </Text>
+              <Text style={[styles.description, { color: colors.textMuted }]}>
+                {item.description}
+              </Text>
+            </>
+          )}
 
           {item.kind === "language" && (
-            <View style={styles.timeChips}>
+            <View style={styles.languageGrid}>
               {CONTENT_LANGUAGES.map((opt) => (
-                <SelectableChip
-                  key={opt.code}
-                  label={opt.nativeLabel}
-                  selected={language === opt.code}
-                  onPressIn={haptics.light}
-                  onPress={() => {
-                    haptics.selection();
-                    setLanguage(opt.code);
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityLabel={getLanguageLabel(opt.code, language)}
-                  containerStyle={styles.timeChip}
-                  labelStyle={styles.timeChipText}
-                  palette={{
-                    idleBackground: colors.background,
-                    activeBackground: colors.brandText,
-                    idleBorder: colors.outline + "55",
-                    activeBorder: colors.brandText,
-                    idleText: colors.textMuted,
-                    activeText: colors.onPrimary,
-                  }}
-                />
+                <View key={opt.code} style={styles.languageChipWrap}>
+                  <SelectableChip
+                    label={opt.nativeLabel}
+                    selected={language === opt.code}
+                    onPressIn={haptics.light}
+                    onPress={async () => {
+                      haptics.selection();
+                      await Promise.all([
+                        setLanguage(opt.code),
+                        setUiLanguage(opt.code),
+                      ]);
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityLabel={getLanguageLabel(opt.code, uiLanguage)}
+                    containerStyle={styles.languageChip}
+                    labelStyle={styles.timeChipText}
+                    palette={{
+                      idleBackground: colors.background,
+                      activeBackground: colors.brandText,
+                      idleBorder: colors.outline + "55",
+                      activeBorder: colors.brandText,
+                      idleText: colors.text,
+                      activeText: colors.onPrimary,
+                    }}
+                  />
+                </View>
               ))}
             </View>
           )}
 
           {item.kind === "reminder" && (
-            <View style={styles.timeChips}>
-              {REMINDER_TIMES.map((time) => (
-                <SelectableChip
-                  key={time}
-                  label={formatChipLabel(time, INTL_LOCALES[language])}
-                  selected={reminderTime === time}
-                  onPressIn={haptics.light}
-                  onPress={() => {
-                    haptics.selection();
-                    setReminderTime(time);
-                  }}
-                  accessibilityRole="radio"
-                  containerStyle={styles.timeChip}
-                  labelStyle={styles.timeChipText}
-                  palette={{
-                    idleBackground: colors.background,
-                    activeBackground: colors.brandText,
-                    idleBorder: colors.outline + "55",
-                    activeBorder: colors.brandText,
-                    idleText: colors.textMuted,
-                    activeText: colors.onPrimary,
-                  }}
-                />
-              ))}
-            </View>
+            <>
+              <View style={styles.timeChips}>
+                {REMINDER_TIMES.map((time) => (
+                  <SelectableChip
+                    key={time}
+                    label={formatChipLabel(time, INTL_LOCALES[uiLanguage])}
+                    selected={reminderTime === time}
+                    onPressIn={haptics.light}
+                    onPress={() => {
+                      haptics.selection();
+                      setReminderTime(time);
+                    }}
+                    accessibilityRole="radio"
+                    containerStyle={styles.timeChip}
+                    labelStyle={styles.timeChipText}
+                    palette={{
+                      idleBackground: colors.background,
+                      activeBackground: colors.brandText,
+                      idleBorder: colors.outline + "55",
+                      activeBorder: colors.brandText,
+                      idleText: colors.textMuted,
+                      activeText: colors.onPrimary,
+                    }}
+                  />
+                ))}
+              </View>
+              <Text style={[styles.goalLabel, { color: colors.textMuted }]}>
+                {t("streak.goal")}
+              </Text>
+              <View style={styles.goalChips}>
+                {[1, 3, 5].map((goal) => (
+                  <SelectableChip
+                    key={goal}
+                    label={`${goal}`}
+                    selected={dailyGoal === goal}
+                    onPressIn={haptics.light}
+                    onPress={() => {
+                      haptics.selection();
+                      setDailyGoal(goal as 1 | 3 | 5);
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`${t("streak.goal")}: ${goal}`}
+                    containerStyle={styles.timeChip}
+                    labelStyle={styles.timeChipText}
+                    palette={{
+                      idleBackground: colors.background,
+                      activeBackground: colors.brandText,
+                      idleBorder: colors.outline + "55",
+                      activeBorder: colors.brandText,
+                      idleText: colors.textMuted,
+                      activeText: colors.onPrimary,
+                    }}
+                  />
+                ))}
+              </View>
+            </>
           )}
         </View>
       </View>
@@ -340,6 +421,11 @@ export default function OnboardingScreen() {
         keyExtractor={(item) => item.id}
         horizontal
         pagingEnabled
+        getItemLayout={(_, index) => ({
+          length: SCREEN_WIDTH,
+          offset: SCREEN_WIDTH * index,
+          index,
+        })}
         showsHorizontalScrollIndicator={false}
         onScroll={handleScroll}
         scrollEventThrottle={16}
@@ -432,6 +518,7 @@ const styles = StyleSheet.create({
     marginBottom: 36,
   },
   textContainer: {
+    width: "100%",
     alignItems: "center",
   },
   title: {
@@ -452,12 +539,64 @@ const styles = StyleSheet.create({
     textAlign: "center",
     maxWidth: 300,
   },
+  languageHeader: {
+    alignItems: "center",
+    marginBottom: 22,
+  },
+  languageOrnament: {
+    width: 240,
+    height: 44,
+    marginBottom: 10,
+  },
+  languageTitle: {
+    fontFamily: "PlayfairDisplay_700Bold",
+    fontSize: 27,
+    marginBottom: 6,
+    textAlign: "center",
+  },
+  languageBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+    maxWidth: 300,
+  },
+  languageGrid: {
+    width: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 4,
+  },
+  languageChipWrap: {
+    width: "48.5%",
+  },
+  languageChip: {
+    width: "100%",
+    minHeight: 44,
+    borderRadius: 5,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   timeChips: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "center",
     gap: 10,
     marginTop: 28,
+  },
+  goalLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "center",
+    marginTop: 18,
+  },
+  goalChips: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 8,
   },
   timeChip: {
     paddingHorizontal: 16,
@@ -467,7 +606,7 @@ const styles = StyleSheet.create({
   },
   timeChipText: {
     fontSize: 14,
-    fontWeight: "600",
+    ...uiBold,
   },
   bottomSection: {
     paddingHorizontal: 32,
@@ -492,11 +631,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    paddingVertical: 14,
-    borderRadius: 14,
+    minHeight: 48,
+    borderRadius: 10,
   },
   actionButtonText: {
-    fontSize: 15,
+    fontFamily: "PlayfairDisplay_700Bold",
+    fontSize: 16,
     fontWeight: "700",
   },
   secondaryAction: {

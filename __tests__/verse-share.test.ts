@@ -22,17 +22,17 @@ jest.mock("expo-sharing", () => ({
 // Imports come after the mocks so the mocked modules load first.
 /* eslint-disable import/first -- jest.mock() calls are hoisted above imports */
 import { createRef } from "react";
-import { Platform, Share, View } from "react-native";
+import { Platform, Share, type ViewInstance } from "react-native";
 import * as Sharing from "expo-sharing";
 
 import { shareVerseCard } from "@/services/verse-share";
 /* eslint-enable import/first */
 
-const ref = createRef<View>();
+const ref = createRef<ViewInstance>();
 
 describe("shareVerseCard (BUG-015)", () => {
   beforeEach(() => {
-    (ref as { current: View | null }).current = {} as View;
+    (ref as { current: ViewInstance | null }).current = {} as ViewInstance;
     jest.clearAllMocks();
   });
 
@@ -41,7 +41,7 @@ describe("shareVerseCard (BUG-015)", () => {
   });
 
   it("returns false when the card is not mounted", async () => {
-    (ref as { current: View | null }).current = null;
+    (ref as { current: ViewInstance | null }).current = null;
 
     await expect(shareVerseCard(ref, "2-47", "Bhagavad Gita")).resolves.toBe(false);
   });

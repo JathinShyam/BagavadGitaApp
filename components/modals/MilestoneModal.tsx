@@ -18,6 +18,8 @@ import { Type } from "@/theme/design-tokens";
 import { Duration, Spring } from "@/theme/motion";
 import type { StreakMilestone } from "@/constants/milestones";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useContentLanguage } from "@/context/language-context";
+import { getDisplayFont } from "@/lib/display-font";
 import type { TranslationKey } from "@/lib/i18n";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -41,6 +43,8 @@ type Props = {
 export default function MilestoneModal({ visible, days, onClose, onShare }: Props) {
   const { colors } = useAppTheme();
   const { t } = useTranslation();
+  const { uiLanguage } = useContentLanguage();
+  const displayFont = getDisplayFont(uiLanguage);
   const reducedMotion = useReducedMotion();
   const [rendered, setRendered] = useState(visible);
   const scale = useSharedValue(0.8);
@@ -110,7 +114,9 @@ export default function MilestoneModal({ visible, days, onClose, onShare }: Prop
             <Ionicons name="flame" size={36} color={colors.brandText} />
           </View>
           <Text style={[styles.days, { color: colors.brandText }]}>{days}</Text>
-          <Text style={[styles.title, { color: colors.text }]}>{t(copy.title)}</Text>
+          <Text style={[styles.title, { color: colors.text, fontFamily: displayFont }]}>
+            {t(copy.title)}
+          </Text>
           <Text style={[styles.body, { color: colors.textMuted }]}>{t(copy.body)}</Text>
           <View style={styles.actions}>
             {onShare && (
@@ -141,10 +147,10 @@ export default function MilestoneModal({ visible, days, onClose, onShare }: Prop
 
 const styles = StyleSheet.create({
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   center: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
     padding: 24,

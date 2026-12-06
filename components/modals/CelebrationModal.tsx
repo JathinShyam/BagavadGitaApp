@@ -17,6 +17,8 @@ import { useAppTheme } from "@/hooks/useAppTheme";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Type } from "@/theme/design-tokens";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useContentLanguage } from "@/context/language-context";
+import { getDisplayFont } from "@/lib/display-font";
 import { Duration, Spring } from "@/theme/motion";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -132,6 +134,8 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
   const { colors } = useAppTheme();
   const reducedMotion = useReducedMotion();
   const { t } = useTranslation();
+  const { uiLanguage } = useContentLanguage();
+  const displayFont = getDisplayFont(uiLanguage);
   const [rendered, setRendered] = useState(visible);
   const backdropOpacity = useSharedValue(0);
   const contentScale = useSharedValue(0.5);
@@ -245,7 +249,12 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
           </View>
         </Animated.View>
 
-        <Text style={[styles.title, { color: colors.brandText }]}>
+        <Text
+          style={[
+            styles.title,
+            { color: colors.brandText, fontFamily: displayFont },
+          ]}
+        >
           {t("celebration.title")}
         </Text>
 
@@ -253,7 +262,12 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
           {t("celebration.subtitle")}
         </Text>
 
-        <Text style={[styles.chapterText, { color: colors.text }]}>
+        <Text
+          style={[
+            styles.chapterText,
+            { color: colors.text, fontFamily: displayFont },
+          ]}
+        >
           {t("common.chapterN", { chapter: chapterNumber })}
         </Text>
 
@@ -277,13 +291,13 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
     zIndex: 9999,
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   content: {
     width: SCREEN_WIDTH - 48,

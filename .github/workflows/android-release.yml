@@ -27,7 +27,7 @@ jobs:
       - name: 🌐 Install Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: 📁 Install project dependencies
@@ -42,13 +42,8 @@ jobs:
       - name: 🧪 Tests
         run: npx jest --ci --watchAll=false
 
-      # Advisory only for now: expo-doctor currently reports pre-existing
-      # dependency drift (9 patch-level packages + a missing expo-asset peer)
-      # that needs a deliberate dependency pass and a native rebuild.
-      # Non-blocking so the gate is green from day one; see BUG-024.
-      - name: 🩺 Expo doctor (advisory)
+      - name: 🩺 Expo doctor
         run: npx expo-doctor
-        continue-on-error: true
 
   validate-and-build-release:
     needs: quality
@@ -62,16 +57,16 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: ☕ Set up JDK 17
+      - name: ☕ Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: 🌐 Install Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: 📁 Install project dependencies
