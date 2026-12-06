@@ -1,464 +1,509 @@
-import { View, FlatList, StyleSheet, Pressable, ImageBackground, Image, Dimensions } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Text } from "react-native-paper";
-import { useLocalSearchParams, Stack, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
-import * as Haptics from "expo-haptics";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  Easing,
-} from "react-native-reanimated";
 
-import { getChapterById } from "@/data/chapters/chapter-details";
-import { CHAPTER_IMAGES } from "@/constants/chapter-images";
-import type { Verse } from "@/types";
-
+import { ScreenShell, SCREEN_BOTTOM_PADDING } from "@/components/layout/ScreenShell";
 import { useAppTheme } from "@/hooks/useAppTheme";
+import { glassRuleHairline, glassRuleStrong, uiBold } from "@/theme/design-tokens";
 import { useContentLanguage } from "@/context/language-context";
 import { useReadingProgress } from "@/hooks/useReadingProgress";
-import { ROUTES } from "@/constants/routes";
-import { chapterScreenStyles } from "@/theme/screen-styles";
-import { getRouteParam } from "@/lib/route-params";
-import { getVerseListPreview } from "@/lib/verse-content";
+import { useTranslation } from "@/hooks/useTranslation";
+import { haptics } from "@/lib/haptics";
+import { getDisplayFont } from "@/lib/display-font";
 import { getChapterDescription, getChapterTitle } from "@/lib/chapter-content";
-import { GoldCard } from "@/components/ui/GoldCard";
-import { OrnamentalDivider, ORNAMENTS } from "@/components/ui/OrnamentalDivider";
-import { VerseListCard } from "@/components/verse/VerseListCard";
-import { Spacing } from "@/theme/design-tokens";
+import { getVerseMeaning } from "@/lib/verse-content";
+import { getChapterById } from "@/data/chapters/chapter-details";
+import { CHAPTER_IMAGES } from "@/constants/chapter-images";
+import { ROUTES } from "@/constants/routes";
+import { getRouteParam } from "@/lib/route-params";
+import { CHAPTER_VERSE_COUNTS } from "@/constants/chapter-verse-counts";
+import { getCoveredVerseCount } from "@/lib/verse-progress";
+import { pickTargetVerse } from "@/lib/chapter-target";
+import { getReadingFont } from "@/lib/reading-font";
+import { normalizeProse } from "@/lib/prose";
 
-const SCREEN_WIDTH = Dimensions.get("window").width;
-const HERO_ASPECT = 853 / 1280;
-const HERO_MAX_ASPECT = 0.5;
-const PATH_MARKER_WIDTH = 52;
-const PATH_MARKER_HEIGHT = 36;
-const JOURNEY_CHARIOT = require("../../assets/images/journey-chariot.png");
+const CHARIOT = require("../../assets/images/journey-chariot.png");
 
 export default function ChapterDetailScreen() {
   const { chapterId } = useLocalSearchParams<{ chapterId: string }>();
-  const { colors } = useAppTheme();
+  const { colors, isGlass } = useAppTheme();
   const { language } = useContentLanguage();
+  const { t } = useTranslation();
   const router = useRouter();
   const chapter = getChapterById(getRouteParam(chapterId));
+  const [expanded, setExpanded] = useState(false);
+
+  const {
+    isVerseRead,
+    getLastVerseForChapter,
+    isChapterComplete,
+  } = useReadingProgress();
+
   const chapterTitle = chapter ? getChapterTitle(chapter.id, language) : "";
-  const chapterDescription = chapter ? getChapterDescription(chapter, language) : "";
-  const { isVerseRead, getChapterProgress, isChapterComplete, CHAPTER_VERSES } =
-    useReadingProgress();
-  const [isContextExpanded, setIsContextExpanded] = useState(false);
+  const description = chapter
+    ? normalizeProse(getChapterDescription(chapter, language))
+    : "";
 
-  useEffect(() => {
-    setIsContextExpanded(false);
-  }, [language, chapter?.id]);
-  const listRef = useRef<FlatList<Verse> | null>(null);
-  const journeyProgress = useSharedValue(0);
-  const pathWidth = useSharedValue(SCREEN_WIDTH - 32);
-  const [pathLayoutWidth, setPathLayoutWidth] = useState(SCREEN_WIDTH - 32);
-
-  // All chapter heroes are 1280×853. Image.resolveAssetSource doesn't exist on
-  // web (it crashed every chapter page there); a banner crop also brings the
-  // first verse up the screen.
-  const heroHeight = Math.round(SCREEN_WIDTH * Math.min(HERO_ASPECT, HERO_MAX_ASPECT));
-
-  const jumpToVerses = useCallback(() => {
-    listRef.current?.scrollToIndex({ index: 0, animated: true, viewPosition: 0 });
-  }, []);
-
-  const chapterProgress = useMemo(() => {
-    if (!chapter) return 0;
-    return getChapterProgress(chapter.id);
-  }, [chapter, getChapterProgress]);
-
-  const chapterDone = useMemo(() => {
-    if (!chapter) return false;
-    return isChapterComplete(chapter.id);
-  }, [chapter, isChapterComplete]);
-
-  const totalVerses = chapter
-    ? CHAPTER_VERSES[chapter.id] ?? chapter.verses.length
+  const total = chapter
+    ? CHAPTER_VERSE_COUNTS[chapter.id] ?? chapter.verses.length
     : 0;
+  const readCount = useMemo(() => {
+    if (!chapter) return 0;
+    const readKeys = chapter.verses
+      .filter((verse) => isVerseRead(chapter.id, verse.verse_number))
+      .map((verse) => `${chapter.id}-${verse.verse_number}`);
+    return getCoveredVerseCount(chapter.id, readKeys, total);
+  }, [chapter, isVerseRead, total]);
+  const progress = total > 0 ? Math.round((readCount / total) * 100) : 0;
+  const complete = chapter ? isChapterComplete(chapter.id) : false;
 
-  const coveredVerses = useMemo(() => {
-    if (!chapter || totalVerses <= 0) return 0;
-    if (chapterDone) return totalVerses;
-    return Math.round((chapterProgress / 100) * totalVerses);
-  }, [chapter, chapterDone, chapterProgress, totalVerses]);
+  const resumeVerseId = chapter ? getLastVerseForChapter(chapter.id) : null;
+  const targetVerse = useMemo(
+    () =>
+      chapter
+        ? pickTargetVerse(
+            chapter.id,
+            chapter.verses,
+            resumeVerseId,
+            (verseNumber) => isVerseRead(chapter.id, verseNumber)
+          )
+        : null,
+    [chapter, isVerseRead, resumeVerseId]
+  );
 
-  useEffect(() => {
-    pathWidth.value = pathLayoutWidth;
-  }, [pathLayoutWidth, pathWidth]);
-
-  useEffect(() => {
-    const next = Math.max(0, Math.min(100, chapterProgress)) / 100;
-    journeyProgress.value = withTiming(next, {
-      duration: 550,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [chapterProgress, journeyProgress]);
-
-  const journeyFillStyle = useAnimatedStyle(() => ({
-    width: Math.max(0, pathWidth.value * journeyProgress.value),
-  }));
-
-  /** Chariot sits at the leading tip of the fill (50% → middle of the bar). */
-  const journeyMarkerStyle = useAnimatedStyle(() => {
-    const tipX = pathWidth.value * journeyProgress.value;
-    const maxX = Math.max(0, pathWidth.value - PATH_MARKER_WIDTH);
-    // Center the silhouette on the tip so 50% lands in the middle
-    const x = Math.min(maxX, Math.max(0, tipX - PATH_MARKER_WIDTH / 2));
-    return {
-      transform: [{ translateX: x }],
-    };
-  });
-
-  const renderVerse = ({ item }: { item: Verse }) => {
-    if (!chapter) return null;
-    const read = isVerseRead(chapter.id, item.verse_number);
-    return (
-      <VerseListCard
-        badge={item.verse_number}
-        preview={getVerseListPreview(item, language)}
-        read={read}
-        onPress={() => router.push(ROUTES.verseFromChapter(chapter.id, item.verse_number))}
-        accessibilityLabel={`Open verse ${item.verse_number}`}
-      />
-    );
-  };
+  const openTarget = useCallback(() => {
+    if (!chapter || !targetVerse) return;
+    haptics.light();
+    router.push(ROUTES.verse(`${chapter.id}-${targetVerse.verse_number}`));
+  }, [chapter, router, targetVerse]);
 
   if (!chapter) {
     return (
-      <SafeAreaView style={chapterScreenStyles.container}>
-        <Text>Chapter not found</Text>
-      </SafeAreaView>
+      <ScreenShell>
+        <View style={styles.notFound}>
+          <Text style={{ color: colors.text }}>{t("chapter.notFound")}</Text>
+        </View>
+      </ScreenShell>
     );
   }
 
+  const hero = CHAPTER_IMAGES[chapter.id];
+
   return (
-    <SafeAreaView
-      style={[chapterScreenStyles.container, { backgroundColor: colors.background }]}
-      edges={["bottom"]}
-    >
-      <Stack.Screen
-        options={{
-          headerTitle: `Chapter ${chapter.id}`,
-          headerShown: true,
-          headerStyle: {
-            backgroundColor: colors.background,
-          },
-          headerTintColor: colors.primary,
-          headerTitleStyle: {
-            color: colors.primary,
-            fontSize: 18,
-            fontFamily: "PlayfairDisplay_700Bold",
-          },
-          headerShadowVisible: false,
-        }}
-      />
-
-      <FlatList
-        ref={listRef}
-        data={chapter.verses}
-        renderItem={renderVerse}
-        keyExtractor={(item) => item.verse_number.toString()}
-        extraData={language}
-        contentContainerStyle={chapterScreenStyles.listContainer}
+    <ScreenShell>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
-        onScrollToIndexFailed={() => {
-          listRef.current?.scrollToOffset({ offset: 0, animated: true });
-        }}
-        ListHeaderComponent={
-          <View>
-            <View style={chapterScreenStyles.header}>
-              <View style={[chapterPageStyles.heroImage, { height: heroHeight }]}>
-                <ImageBackground
-                  source={CHAPTER_IMAGES[chapter.id]}
-                  style={[chapterPageStyles.heroImage, { height: heroHeight }]}
-                  imageStyle={chapterPageStyles.heroImageStyle}
-                />
-                <LinearGradient
-                  colors={[colors.background, "transparent"]}
-                  start={{ x: 0.5, y: 0 }}
-                  end={{ x: 0.5, y: 1 }}
-                  style={chapterPageStyles.heroTopFade}
-                />
-                <LinearGradient
-                  colors={["transparent", colors.background]}
-                  start={{ x: 0.5, y: 0 }}
-                  end={{ x: 0.5, y: 1 }}
-                  style={chapterPageStyles.heroBottomFade}
-                />
-              </View>
-            </View>
+      >
+        <Pressable
+          onPress={() =>
+            router.canGoBack()
+              ? router.back()
+              : router.replace(ROUTES.home)
+          }
+          style={[
+            styles.back,
+            {
+              borderColor: isGlass
+                ? glassRuleStrong
+                : colors.outline + "55",
+            },
+          ]}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <Text style={[styles.backText, { color: colors.text }]}>← {t("common.back")}</Text>
+        </Pressable>
 
-            <GoldCard style={chapterPageStyles.descCard}>
-              <OrnamentalDivider
-                source={ORNAMENTS.chapterEmbroidery}
-                height={44}
-                style={chapterPageStyles.descOrnament}
+        <View style={styles.heroBleed}>
+          <Image source={hero} style={styles.heroImage} resizeMode="cover" />
+          <LinearGradient
+            colors={[colors.background, "transparent"]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={[styles.heroFade, styles.heroFadeTop]}
+            pointerEvents="none"
+          />
+          <LinearGradient
+            colors={["transparent", colors.background]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={[styles.heroFade, styles.heroFadeBottom]}
+            pointerEvents="none"
+          />
+        </View>
+
+        <Text
+          accessibilityRole="header"
+          style={[
+            styles.title,
+            { color: colors.text, fontFamily: getDisplayFont(language, "bold") },
+          ]}
+        >
+          {chapter.id}. {chapterTitle}
+        </Text>
+
+        <Text
+          numberOfLines={expanded ? undefined : 4}
+          style={[
+            styles.description,
+            { color: colors.text, fontFamily: getReadingFont(language) },
+          ]}
+        >
+          {description}
+        </Text>
+
+        <Pressable
+          onPress={() => {
+            haptics.selection();
+            setExpanded((value) => !value);
+          }}
+          style={[
+            styles.expand,
+            {
+              borderColor: isGlass
+                ? glassRuleStrong
+                : colors.outline + "55",
+            },
+          ]}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          aria-expanded={expanded}
+        >
+          <Text style={[styles.expandText, { color: colors.text }]}>
+            {expanded ? t("chapter.showLess") : t("chapter.readFullContext")}{" "}
+            {expanded ? "▲" : "▼"}
+          </Text>
+        </Pressable>
+
+        {targetVerse ? (
+          <>
+            <Pressable
+              onPress={openTarget}
+              style={[styles.cta, { backgroundColor: colors.brandText }]}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.ctaText, { color: colors.onPrimary }]}>
+                {t("chapter.openFolio", {
+                  chapter: chapter.id,
+                  verse: targetVerse.verse_number,
+                })}
+              </Text>
+            </Pressable>
+            <Text style={[styles.ctaHint, { color: colors.textMuted }]}>
+              {t("chapter.flowHint", { chapter: chapter.id })}
+            </Text>
+          </>
+        ) : null}
+
+        <View
+          style={[
+            styles.progressCard,
+            isGlass && styles.glassProgressCard,
+            {
+              backgroundColor: isGlass ? "transparent" : colors.surface,
+              borderColor: isGlass
+                ? "transparent"
+                : colors.outline + "8C",
+            },
+          ]}
+        >
+          <View style={styles.progressTop}>
+            <Text style={[styles.progressLabel, { color: colors.brandText }]}>
+              {complete
+                ? t("chapter.complete")
+                : t("chapter.versesRead", { covered: readCount, total })}
+            </Text>
+            <Text style={[styles.progressLabel, { color: colors.brandText }]}>
+              {progress}%
+            </Text>
+          </View>
+          {progress > 0 ? (
+            <View style={styles.chariotLane}>
+              <Image
+                source={CHARIOT}
+                style={[
+                  styles.chariot,
+                  {
+                    tintColor: colors.primary,
+                    left: `${Math.max(6, Math.min(94, progress))}%`,
+                    transform: [{ translateX: -21 }],
+                  },
+                ]}
+                resizeMode="contain"
               />
-              <View style={chapterPageStyles.descTitleRow}>
-                <View style={chapterPageStyles.descTitleSide}>
-                  <View style={[chapterPageStyles.descTitleRule, { backgroundColor: colors.primary + "88" }]} />
-                  <View style={[chapterPageStyles.descDiamond, { borderColor: colors.primary }]} />
-                </View>
-                <Text style={[chapterPageStyles.descTitle, { color: colors.text }]}>
-                  {chapterTitle}
-                </Text>
-                <View style={chapterPageStyles.descTitleSide}>
-                  <View style={[chapterPageStyles.descDiamond, { borderColor: colors.primary }]} />
-                  <View style={[chapterPageStyles.descTitleRule, { backgroundColor: colors.primary + "88" }]} />
-                </View>
-              </View>
+            </View>
+          ) : null}
+          <View
+            accessibilityRole="progressbar"
+            accessibilityValue={{ min: 0, max: 100, now: progress }}
+            style={[
+              styles.track,
+              {
+                backgroundColor: isGlass
+                  ? glassRuleHairline
+                  : colors.outline + "47",
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.fill,
+                { backgroundColor: colors.brandText, width: `${progress}%` },
+              ]}
+            />
+          </View>
+        </View>
+
+        <View style={styles.list}>
+          {chapter.verses.map((verse) => {
+            const read = isVerseRead(
+              chapter.id,
+              verse.verse_number
+            );
+            const isNext =
+              !read && targetVerse?.verse_number === verse.verse_number;
+            return (
               <Pressable
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setIsContextExpanded((v) => !v);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isContextExpanded ? "Collapse chapter description" : "Expand chapter description"
+                key={verse.verse_number}
+                onPress={() =>
+                  router.push(ROUTES.verse(`${chapter.id}-${verse.verse_number}`))
                 }
+                style={[
+                  styles.verseRow,
+                  {
+                    borderBottomColor: isGlass
+                      ? glassRuleHairline
+                      : colors.outline + "47",
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`${chapter.id}.${verse.verse_number}, ${
+                  read
+                    ? t("home.readToday")
+                    : isNext
+                      ? t("chapter.continue")
+                      : t("chapter.openVerse")
+                }`}
               >
                 <Text
-                  style={[chapterPageStyles.descText, { color: colors.text }]}
-                  numberOfLines={isContextExpanded ? undefined : 3}
-                >
-                  {chapterDescription}
-                </Text>
-                <View style={chapterPageStyles.contextActions}>
-                  <Text style={[chapterPageStyles.contextActionText, { color: colors.primary }]}>
-                    {isContextExpanded ? "Show less" : "Read full context"}
-                  </Text>
-                  <Ionicons
-                    name={isContextExpanded ? "chevron-up" : "chevron-down"}
-                    size={14}
-                    color={colors.primary}
-                  />
-                </View>
-              </Pressable>
-              {isContextExpanded && (
-                <Pressable
-                  onPress={jumpToVerses}
-                  hitSlop={8}
-                  style={[chapterPageStyles.contextActions, { marginTop: 8 }]}
-                >
-                  <Text style={[chapterPageStyles.contextActionText, { color: colors.textMuted }]}>
-                    Jump to verses
-                  </Text>
-                  <Ionicons name="arrow-down" size={14} color={colors.textMuted} />
-                </Pressable>
-              )}
-            </GoldCard>
-
-            {/* "0 of N read" over an empty track is noise on an unstarted
-                chapter — the journey card appears once the reader begins. */}
-            {coveredVerses > 0 && (
-            <GoldCard compact style={chapterPageStyles.progressCard}>
-              <View style={chapterPageStyles.progressTopRow}>
-                <View style={chapterPageStyles.progressMeta}>
-                  <Ionicons name="book-outline" size={16} color={colors.primary} />
-                  <Text
-                    style={[
-                      chapterPageStyles.progressValue,
-                      { color: chapterDone ? colors.primary : colors.text },
-                    ]}
-                  >
-                    {chapterDone
-                      ? "Chapter complete"
-                      : `${coveredVerses} of ${totalVerses} verses read`}
-                  </Text>
-                </View>
-                {chapterDone && (
-                  <Ionicons name="checkmark-circle" size={16} color={colors.primary} />
-                )}
-              </View>
-
-              <View style={chapterPageStyles.journeyPath}>
-                <View
-                  style={chapterPageStyles.journeyMarkerLane}
-                  onLayout={(e) => setPathLayoutWidth(e.nativeEvent.layout.width)}
-                >
-                  <Animated.View
-                    style={[chapterPageStyles.journeyMarkerWrap, journeyMarkerStyle]}
-                    accessibilityElementsHidden
-                  >
-                    <Image
-                      source={JOURNEY_CHARIOT}
-                      style={[
-                        chapterPageStyles.chariotImage,
-                        { tintColor: colors.primary },
-                      ]}
-                      resizeMode="contain"
-                    />
-                  </Animated.View>
-                </View>
-
-                <View
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
                   style={[
-                    chapterPageStyles.journeyTrack,
+                    styles.verseNumeral,
                     {
-                      backgroundColor: colors.outline + "28",
-                      borderColor: colors.outline + "40",
+                      color: colors.brandText,
+                      fontFamily: getDisplayFont(language, "semi"),
                     },
                   ]}
                 >
-                  <Animated.View
-                    style={[
-                      chapterPageStyles.journeyFill,
-                      { backgroundColor: colors.primary },
-                      journeyFillStyle,
-                    ]}
-                  />
+                  {verse.verse_number}
+                </Text>
+                <Text
+                  numberOfLines={2}
+                  style={[styles.versePreview, { color: colors.text }]}
+                >
+                  {getVerseMeaning(verse, language)}
+                </Text>
+                <View style={styles.verseAction}>
+                  {read ? (
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={16}
+                      color={colors.success}
+                    />
+                  ) : isNext ? (
+                    <Text
+                      style={[styles.continueText, { color: colors.streakFlame }]}
+                    >
+                      {t("chapter.continue")}
+                    </Text>
+                  ) : (
+                    <Ionicons
+                      name="chevron-forward"
+                      size={16}
+                      color={colors.brandText}
+                    />
+                  )}
                 </View>
-              </View>
-            </GoldCard>
-            )}
-
-            <Text style={[chapterPageStyles.versesHeading, { color: colors.text }]}>
-              Verses
-            </Text>
-          </View>
-        }
-      />
-    </SafeAreaView>
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </ScreenShell>
   );
 }
 
-const chapterPageStyles = StyleSheet.create({
-  heroImage: {
-    width: SCREEN_WIDTH,
-    marginHorizontal: -16,
-    height: 240,
-    justifyContent: "flex-end",
-    overflow: "hidden",
+const styles = StyleSheet.create({
+  scroll: {
+    paddingHorizontal: 22,
+    paddingTop: 8,
+    paddingBottom: SCREEN_BOTTOM_PADDING,
   },
-  heroImageStyle: {
-    borderRadius: 0,
-    resizeMode: "contain",
+  notFound: {
+    padding: 24,
   },
-  heroTopFade: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 34,
-  },
-  heroBottomFade: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 72,
-  },
-  descCard: {
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.md,
-    alignItems: "stretch",
+  back: {
+    alignSelf: "flex-start",
+    minHeight: 32,
+    paddingHorizontal: 8,
     borderWidth: 1,
-  },
-  descOrnament: {
-    marginTop: 0,
+    borderRadius: 5,
+    justifyContent: "center",
     marginBottom: 8,
   },
-  descTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  backText: {
+    fontSize: 11,
+    ...uiBold,
+  },
+  heroBleed: {
+    height: 200,
+    marginHorizontal: -22,
+    marginTop: 6,
+    marginBottom: 6,
+    overflow: "hidden",
+  },
+  heroImage: {
+    width: "100%",
+    height: "100%",
+  },
+  heroFade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: 52,
+  },
+  heroFadeTop: {
+    top: 0,
+  },
+  heroFadeBottom: {
+    bottom: 0,
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: "700",
+  },
+  description: {
+    fontSize: 14.5,
+    lineHeight: 24,
+    marginTop: 6,
+    marginBottom: 10,
+  },
+  expand: {
+    alignSelf: "flex-start",
+    minHeight: 44,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderRadius: 5,
+    justifyContent: "center",
     marginBottom: 14,
   },
-  descTitleSide: {
-    flex: 1,
-    flexDirection: "row",
+  expandText: {
+    fontSize: 11,
+    ...uiBold,
+  },
+  cta: {
+    minHeight: 44,
+    borderRadius: 10,
     alignItems: "center",
-    gap: 6,
+    justifyContent: "center",
+    marginBottom: 4,
   },
-  descTitleRule: {
-    flex: 1,
-    height: 1,
-  },
-  descDiamond: {
-    width: 7,
-    height: 7,
-    borderWidth: 1.5,
-    transform: [{ rotate: "45deg" }],
-  },
-  descTitle: {
+  ctaText: {
     fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 22,
-    textAlign: "center",
-    maxWidth: "58%",
+    fontSize: 14,
+    fontWeight: "700",
   },
-  descText: {
-    fontSize: 15,
-    lineHeight: 24,
-  },
-  contextActions: {
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  contextActionText: {
-    fontSize: 13,
-    fontWeight: "600",
+  ctaHint: {
+    fontSize: 10,
+    fontWeight: "700",
+    marginBottom: 14,
+    marginTop: 2,
   },
   progressCard: {
-    marginBottom: Spacing.md,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
   },
-  progressTopRow: {
+  glassProgressCard: {
+    borderWidth: 0,
+    paddingHorizontal: 0,
+    paddingVertical: 8,
+  },
+  progressTop: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 4,
   },
-  progressMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  progressLabel: {
+    fontSize: 12,
+    fontWeight: "700",
   },
-  progressValue: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  journeyPath: {
-    marginTop: 6,
-  },
-  journeyMarkerLane: {
-    height: PATH_MARKER_HEIGHT,
-    marginBottom: -2,
+  chariotLane: {
     position: "relative",
-    zIndex: 2,
+    height: 26,
+    marginTop: 2,
   },
-  journeyTrack: {
-    height: 8,
+  chariot: {
+    position: "absolute",
+    width: 42,
+    height: 26,
+  },
+  track: {
+    height: 6,
     borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
-    zIndex: 1,
   },
-  journeyFill: {
+  fill: {
     height: "100%",
     borderRadius: 999,
   },
-  journeyMarkerWrap: {
-    position: "absolute",
-    left: 0,
-    bottom: 0,
-    width: PATH_MARKER_WIDTH,
-    height: PATH_MARKER_HEIGHT,
+  list: {
+    flexDirection: "column",
+  },
+  verseRow: {
+    minHeight: 52,
+    paddingVertical: 10,
+    paddingHorizontal: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  verseNumeral: {
+    width: 44,
+    flexShrink: 0,
+    fontSize: 14,
+    fontWeight: "600",
+    paddingTop: 2,
+  },
+  versePreview: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  continueText: {
+    fontSize: 13.3,
+    fontWeight: "700",
+    paddingTop: 1,
+  },
+  verseAction: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
-  },
-  chariotImage: {
-    width: PATH_MARKER_WIDTH,
-    height: PATH_MARKER_HEIGHT,
-  },
-  versesHeading: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 22,
-    marginTop: 12,
-    marginBottom: 10,
+    gap: 4,
+    flexShrink: 0,
+    paddingTop: 1,
   },
 });

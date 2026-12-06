@@ -2,11 +2,11 @@
 
 **A daily companion for reading the Gita — offline, multilingual, built for practice.**
 
-Open a chapter. Save a verse. Return tomorrow. An Expo + React Native scripture app for calm, consistent study: cream-and-gold reading UI, guided paths, topic explore, local reminders, share cards, and an Android home-screen widget.
+Open a chapter. Save a verse. Return tomorrow. An Expo + React Native scripture app for calm, consistent study: cream-and-gold reading UI, topic explore, local reminders, share cards, and an Android home-screen widget.
 
-### Main tabs
+### Main navigation
 
-| Home | Explore | Saved | Settings |
+| Home | Explore | Saved | Settings (gear) |
 |:----:|:-------:|:-----:|:--------:|
 | ![Home](./docs/screenshots/01-home.jpg) | ![Explore](./docs/screenshots/02-explore.jpg) | ![Saved](./docs/screenshots/05-saved.jpg) | ![Settings](./docs/screenshots/06-settings.jpg) |
 
@@ -24,7 +24,7 @@ Most scripture apps are libraries or feeds. This one is a **practice loop**:
 
 | You want to… | The app gives you… |
 |--------------|--------------------|
-| Show up every day | Daily verse, streak, reminders, Android widget |
+| Show up every day | Daily verse, streak, reminders, home-screen widget |
 | Read with clarity | Sloka, word meanings, meaning, commentary |
 | Find guidance fast | Explore by life topics (anger, fear, peace, …) |
 | Stay offline | Full corpus + progress on device — no account |
@@ -36,36 +36,37 @@ Most scripture apps are libraries or feeds. This one is a **practice loop**:
 ### Complete Gita, readable layouts
 - All **18 chapters** with hero art, intros, and verse lists
 - Combined verses kept as traditional ranges (e.g. `1-4-6`, `16-1-3`)
-- Swipe previous/next, long-press to copy, continue from last read
+- Swipe previous/next, bookmark any verse, continue from last read
 
 ### Four scripture languages
 Verse body (sloka · word meanings · meaning · commentary):
 
 | | Language |
 |--|----------|
-| `te` | Telugu · తెలుగు *(default)* |
+| `te` | Telugu · తెలుగు |
 | `en` | English |
 | `hi` | Hindi · हिन्दी |
 | `ta` | Tamil · தமிழ் |
 
-Change under **Settings → Appearance → Content language**. App chrome stays English. Chapter **intros** are localized with fallbacks; chapter **titles** currently ship in Telugu and English (others fall back).
+Change under **Settings → Appearance → Scripture Content Language**. Headings can use a different language under **Headings & App Language** — the two axes are independent. Chapter **intros** are localized with fallbacks; chapter **titles** currently ship in Telugu and English (others fall back).
 
 ### Daily practice
 - Deterministic **today’s verse** (same calendar day → same verse each year)
 - Streak + daily reading goal
-- **Guided paths**: Chapter 2 in 7 days · Seeking peace · Foundational verses
-- **Local notifications** — next 7 days at your time; tap opens that day’s verse
-- **Android widget** — today’s verse on the home screen (open the app once after install to sync)
+- **Local notifications** — next 30 days at your time; tap opens that day’s verse
+- **Android home-screen widget** — today’s verse (open the app once after install to sync)
 
 ### Explore & keep
-- **19** topic tiles (anger, fear, loneliness, seeking peace, …)
-- Save / unsave · dedicated Saved tab
-- Share cards (image) · surprise verse discovery
+- **20** topic tiles (anger, fear, loneliness, seeking peace, …)
+- Full-corpus search by word, feeling, or verse reference
+- Save / unsave · dedicated Saved tab · editable reflections
+- Share cards (image on native; caption + link fallback on web) · surprise verse discovery
+- Verse recitation audio with chapter auto-advance
 
 ### Design
-- Cream / gold light theme · gold dark theme
-- Playfair Display headings, ornaments, haptics + motion
-- Exactly four tabs: **Home · Explore · Saved · Settings**
+- Cream / gold light theme · gold dark theme · optional Glass theme (iOS native blur; Android translucent fallback)
+- Playfair Display headings, Literata reading text, ornaments, haptics + motion
+- Three pillars: **Home · Explore · Saved**, plus a Settings gear (Direction 04)
 
 ---
 
@@ -73,7 +74,7 @@ Change under **Settings → Appearance → Content language**. App chrome stays 
 
 | Layer | Choice |
 |-------|--------|
-| Runtime | Expo SDK **54**, React Native **0.81**, React **19** |
+| Runtime | Expo SDK **58**, React Native **0.88**, React **19.3** |
 | Navigation | Expo Router |
 | UI | React Native Paper + custom tokens (`theme/design-tokens.ts`) |
 | Motion | Reanimated · Gesture Handler · Haptics |
@@ -81,7 +82,7 @@ Change under **Settings → Appearance → Content language**. App chrome stays 
 | Storage | AsyncStorage |
 | Notifications | `expo-notifications` (rolling DATE schedules) |
 | Share | `react-native-view-shot` · `expo-sharing` |
-| Native | Android AppWidget + Kotlin module · iOS data stub |
+| Native | Android AppWidget + Kotlin module · iOS WidgetKit extension + Swift module |
 
 **Naming (intentional):** npm package and URL scheme are `bagavadgita`; display name is **Bhagavad Gita**. Deep links: `bagavadgita://`.
 
@@ -89,7 +90,7 @@ Change under **Settings → Appearance → Content language**. App chrome stays 
 
 ## Quick start
 
-**Need:** Node.js LTS, npm, and Android Studio / Xcode for device builds. Notifications and the widget need a **native build** (not Expo Go on Android).
+**Need:** Node.js 22.13+, npm, JDK 17+ for Android, and Android Studio / Xcode 27.1 for device builds. Notifications and the widget need a **native build** (not Expo Go on Android).
 
 ```bash
 git clone https://github.com/JathinShyam/BagavadGitaApp.git
@@ -102,7 +103,8 @@ npm run start
 npm run android   # Expo run:android
 npm run ios       # Expo run:ios
 npm run lint
-npm run test      # Jest --watchAll
+npm run test      # Jest (one-shot)
+npm run test:watch
 ```
 
 ---
@@ -111,27 +113,27 @@ npm run test      # Jest --watchAll
 
 | Screen | What it does |
 |--------|----------------|
-| **Home** | Today’s verse, streak, paths, chapter list |
-| **Explore** | Topic grid → verse lists |
-| **Saved** | Bookmarks |
-| **Settings** | Theme, content language, notifications, audio, reset |
-| **Chapter** | Hero, journey progress, verse cards |
-| **Verse** | Sloka / meanings / commentary / audio / share |
+| **Home** | Today’s verse, streak, chapter list |
+| **Explore** | Topic grid and full-corpus search |
+| **Saved** | Bookmarks and reflections |
+| **Settings** | Theme, language axes, goal, notifications, reset |
+| **Chapter** | Hero, progress, resume, verse cards |
+| **Verse** | Sloka / meanings / commentary / audio / notes / share |
 | **Onboarding** | First-run + optional daily reminder |
 
 ### Repo layout
 
 ```text
 app/            Expo Router screens (keep thin)
-components/     ui/, verse/, modals/, practice/, home/
+components/     ui/, verse/, modals/, practice/
 constants/      routes, languages, storage keys, chapter meta
 context/        theme, language, reading progress
 data/           verses, chapters, explore categories, paths
 lib/            daily verse, notifications, widget, content helpers
 services/       share-card capture
 theme/          design tokens + shared styles
-android/ ios/   native projects (widget on Android)
-docs/           privacy, terms, README screenshots
+android/ ios/   native projects (widgets on both)
+docs/           README screenshots + store listing
 __tests__/      catalog integrity + habit helpers
 ```
 
@@ -154,14 +156,14 @@ How to add another language: [`data/verses/ADDING_LANGUAGES.md`](data/verses/ADD
 
 A **rolling window of one-shot DATE notifications** (not one repeating alarm):
 
-1. Schedules the next **7 days** at the chosen time  
+1. Schedules the next **30 days** at the chosen time
 2. Tray text includes that day’s verse preview  
 3. Reschedules on app foreground and preference changes  
 4. Tap opens that day’s verse; handled ids are cleared so a normal launch does not re-open the last notification  
 
 | File | Role |
 |------|------|
-| `lib/daily-verse.ts` | Day-of-year selection |
+| `lib/daily-verse.ts` | Day-index selection |
 | `lib/daily-verse-notifications.ts` | Schedule / cancel |
 | `lib/notification-availability.ts` | Expo Go guard |
 | `app/_layout.tsx` | Lifecycle + tap routing |
@@ -170,17 +172,26 @@ A **rolling window of one-shot DATE notifications** (not one repeating alarm):
 
 ---
 
-## Android widget
+## Home-screen widget
+
+### Android
 
 | Piece | Path |
 |-------|------|
 | Provider | `android/app/src/main/java/com/jathinshyam/BagavadGita/DailyVerseWidgetProvider.kt` |
 | Bridge | `…/WidgetDataModule.kt` |
 | JS sync | `lib/widget-data.ts` (app lifecycle in `_layout.tsx`) |
+| Layout | 4×4 default (`daily_verse_widget.xml`) with a compact fallback for smaller sizes |
 
 **Setup:** install build → open the app once → long-press home screen → **Widgets → Bhagavad Gita → Daily Verse**.
 
-iOS: `WidgetDataModule.swift` is a storage stub only (no WidgetKit extension yet).
+### iOS
+
+The WidgetKit target `ios/DailyVerseWidget` is wired into `BagavadGita.xcodeproj`
+and shares data through the `group.com.bhagavadgita.ios` App Group
+(`WidgetDataModule.swift` writes, `DailyVerseWidget.swift` reads). It has not
+yet been built or verified on a device — treat the iOS widget as **unshipped**
+until that build passes.
 
 ---
 
@@ -253,10 +264,11 @@ Rebuild native when Expo SDK, Reanimated, or Worklets versions change.
 ## Links
 
 - **Source:** [github.com/JathinShyam/BagavadGitaApp](https://github.com/JathinShyam/BagavadGitaApp)
-- **Privacy:** [privacy.html](https://jathinshyam.github.io/BagavadGitaApp/privacy.html)
-- **Terms:** [terms.html](https://jathinshyam.github.io/BagavadGitaApp/terms.html)
+- **Website:** [gita.elevenpoint.ca](https://gita.elevenpoint.ca/)
+- **Privacy:** [gita.elevenpoint.ca/privacy](https://gita.elevenpoint.ca/privacy/)
+- **Terms:** [gita.elevenpoint.ca/terms](https://gita.elevenpoint.ca/terms/)
 
-Legal pages live in `docs/` (GitHub Pages). Update the “Last updated” line there when policies change.
+Legal pages live in `site/public/`. Update the “Last updated” line there when policies change.
 
 ---
 

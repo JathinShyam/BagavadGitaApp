@@ -1,6 +1,6 @@
 /**
- * Content languages for scripture text (sloka, meaning, commentary)
- * and a few branded labels (e.g. home title). Most UI chrome stays English.
+ * Content languages for scripture text (sloka, meaning, commentary),
+ * UI chrome (via `lib/i18n.ts`) and a few branded labels (e.g. home title).
  */
 export const CONTENT_LANGUAGE_CODES = ["te", "en", "hi", "ta"] as const;
 
@@ -23,10 +23,10 @@ export const CONTENT_LANGUAGES: ContentLanguageOption[] = [
 
 /** Home brand bar / product name in each content language. */
 export const APP_TITLES: Record<ContentLanguage, string> = {
-  te: "భగవద్గీత",
-  en: "Bhagavad Gita",
-  hi: "भगवद्गीता",
-  ta: "பகவத் கீதை",
+  te: "గీతా జ్యోతి",
+  en: "Gita Jyoti",
+  hi: "गीता ज्योति",
+  ta: "கீதா ஜோதி",
 };
 
 /** Default when nothing is stored. Chosen in onboarding; changeable in Settings. */
