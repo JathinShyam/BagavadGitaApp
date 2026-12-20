@@ -1,6 +1,6 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
-import { Text } from "react-native-paper";
+import { Text } from "@/components/ui/AppText";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { useTranslation } from "@/hooks/useTranslation";

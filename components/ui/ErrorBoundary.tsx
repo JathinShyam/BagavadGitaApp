@@ -1,7 +1,8 @@
 // components/ErrorBoundary.tsx
 
 import React, { Component, ErrorInfo, ReactNode, useEffect, useMemo, useState } from "react";
-import { View, Text, StyleSheet, Pressable } from "react-native";
+import { View, StyleSheet, Pressable } from "react-native";
+import { Text } from "@/components/ui/AppText";
 import { useColorScheme } from "@/hooks/useColorScheme";
 import { DEFAULT_CONTENT_LANGUAGE, type ContentLanguage } from "@/constants/languages";
 import { getStoredContentLanguage } from "@/lib/chapter-content";

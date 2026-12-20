@@ -1,28 +1,27 @@
 import { useCallback, useMemo, useState } from "react";
-import {
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
-import { Text } from "react-native-paper";
+import { Image, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/components/ui/AppText";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 
-import { ScreenShell, SCREEN_BOTTOM_PADDING } from "@/components/layout/ScreenShell";
+import {
+  ScreenShell,
+  TAB_SCREEN_BOTTOM_PADDING,
+} from "@/components/layout/ScreenShell";
 import SurpriseVerseModal from "@/components/modals/SurpriseVerseModal";
+import { ContinueReadingCard } from "@/components/home/ContinueReadingCard";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useAppTheme } from "@/hooks/useAppTheme";
-import { glassRuleHairline, glassRuleStrong, uiBold } from "@/theme/design-tokens";
+import {
+  GlassTokens,
+  glassRuleHairline,
+  uiBold,
+} from "@/theme/design-tokens";
 import { useContentLanguage } from "@/context/language-context";
 import { useReadingProgress } from "@/hooks/useReadingProgress";
 import { useTodayKey } from "@/hooks/useTodayKey";
 import { useTranslation } from "@/hooks/useTranslation";
 import { haptics } from "@/lib/haptics";
-import { tracking } from "@/lib/i18n";
-import { getDisplayFont } from "@/lib/display-font";
-import { getScriptureFont } from "@/lib/scripture-font";
 import { getVerseForDate } from "@/lib/daily-verse";
 import { getVerseSloka } from "@/lib/verse-content";
 import { getVerseById } from "@/data/verses/verse-catalog";
@@ -33,32 +32,21 @@ import {
 import { getChapterById } from "@/data/chapters/chapter-details";
 import { ROUTES } from "@/constants/routes";
 import { getCoveredVerseCount } from "@/lib/verse-progress";
+import { CHAPTER_IMAGES } from "@/constants/chapter-images";
 
 const LOTUS = require("../../assets/images/lotus-simple.png");
-const FILIGREE = require("../../assets/images/filigree-swirl.png");
-
-function roman(value: number): string {
-  const pairs: [number, string][] = [
-    [10, "X"],
-    [9, "IX"],
-    [5, "V"],
-    [4, "IV"],
-    [1, "I"],
-  ];
-  let n = value;
-  let out = "";
-  for (const [amount, glyph] of pairs) {
-    while (n >= amount) {
-      out += glyph;
-      n -= amount;
-    }
-  }
-  return out;
+const CHAPTER_ROWS: (typeof CHAPTER_SUMMARIES)[] = [];
+for (let index = 0; index < CHAPTER_SUMMARIES.length; index += 2) {
+  CHAPTER_ROWS.push(CHAPTER_SUMMARIES.slice(index, index + 2));
 }
+const FILIGREE = require("../../assets/images/filigree-swirl.png");
+const HOME_FRAME_CORNER = require("../../assets/images/home-frame-corner.png");
+const HOME_FRAME_CENTER = require("../../assets/images/home-frame-center.png");
+const SHUFFLE_ROUND = require("../../assets/images/shuffle-round.png");
 
 export default function HomeScreen() {
-  const { colors, isGlass } = useAppTheme();
-  const { language, uiLanguage } = useContentLanguage();
+  const { colors, isGlass, isDark } = useAppTheme();
+  const { language } = useContentLanguage();
   const { t } = useTranslation();
   const router = useRouter();
   const todayKey = useTodayKey();
@@ -92,8 +80,6 @@ export default function HomeScreen() {
     [router]
   );
 
-  const eyebrowTracking = tracking(uiLanguage, 1);
-
   return (
     <ScreenShell>
       <ScrollView
@@ -101,56 +87,108 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         {todayVerse ? (
-          <View style={[styles.leaf, isGlass && styles.glassLeaf]}>
-            {isGlass ? (
-              <LinearGradient
-                pointerEvents="none"
-                colors={[
-                  "rgba(255,255,255,0.38)",
-                  "rgba(255,255,255,0.04)",
-                  "rgba(202,232,226,0.10)",
-                ]}
-                locations={[0, 0.52, 1]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-            ) : null}
-            <View style={styles.leafTop}>
-              <Text
+          <View
+            style={[
+              styles.leaf,
+              isGlass ? styles.glassLeaf : styles.darkLeaf,
+              !isGlass && { borderColor: colors.cardBorder },
+            ]}
+          >
+            <View
+              pointerEvents="none"
+              style={[
+                styles.frameOuter,
+                {
+                  borderColor: isDark
+                    ? "rgba(230,183,74,0.34)"
+                    : "rgba(184,134,11,0.34)",
+                },
+              ]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.frameInner,
+                {
+                  borderColor: isDark
+                    ? "rgba(230,183,74,0.24)"
+                    : "rgba(184,134,11,0.24)",
+                },
+              ]}
+            />
+            <View pointerEvents="none" style={styles.frameCenterWrap}>
+              <Image
+                source={HOME_FRAME_CENTER}
                 style={[
-                  styles.eyebrow,
+                  styles.frameCenter,
                   {
-                    color: colors.brandText,
-                    letterSpacing: eyebrowTracking,
-                    textTransform: uiLanguage === "en" ? "uppercase" : "none",
+                    tintColor: colors.brandText,
+                    opacity: isDark ? 0.55 : 0.7,
                   },
                 ]}
-              >
-                {t("home.label")} · {t("home.kicker", {
-                  chapter: roman(todayVerse.chapter),
-                  verse: todayVerse.verse_number,
-                })}
-              </Text>
-              {sealedToday ? (
-                <View style={styles.readStatusRow}>
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={15}
-                    color={colors.success}
-                    accessible={false}
-                  />
-                  <Text style={[styles.readStatus, { color: colors.success }]}>
-                    {t("home.readToday")}
-                  </Text>
-                </View>
-              ) : (
-                <Text style={[styles.readStatus, { color: colors.textMuted }]}>
-                  {t("home.notReadToday")}
-                </Text>
-              )}
+                resizeMode="contain"
+                accessible={false}
+              />
             </View>
-
+            <Image
+              pointerEvents="none"
+              source={HOME_FRAME_CORNER}
+              style={[
+                styles.decorCorner,
+                styles.decorCornerTopLeft,
+                {
+                  tintColor: colors.brandText,
+                  opacity: isDark ? 0.46 : 0.6,
+                },
+              ]}
+              resizeMode="contain"
+              accessible={false}
+            />
+            <Image
+              pointerEvents="none"
+              source={HOME_FRAME_CORNER}
+              style={[
+                styles.decorCorner,
+                styles.decorCornerTopRight,
+                {
+                  tintColor: colors.brandText,
+                  opacity: isDark ? 0.46 : 0.6,
+                  transform: [{ scaleX: -1 }],
+                },
+              ]}
+              resizeMode="contain"
+              accessible={false}
+            />
+            <Image
+              pointerEvents="none"
+              source={HOME_FRAME_CORNER}
+              style={[
+                styles.decorCorner,
+                styles.decorCornerBottomRight,
+                {
+                  tintColor: colors.brandText,
+                  opacity: isDark ? 0.46 : 0.6,
+                  transform: [{ scaleX: -1 }, { scaleY: -1 }],
+                },
+              ]}
+              resizeMode="contain"
+              accessible={false}
+            />
+            <Image
+              pointerEvents="none"
+              source={HOME_FRAME_CORNER}
+              style={[
+                styles.decorCorner,
+                styles.decorCornerBottomLeft,
+                {
+                  tintColor: colors.brandText,
+                  opacity: isDark ? 0.46 : 0.6,
+                  transform: [{ scaleY: -1 }],
+                },
+              ]}
+              resizeMode="contain"
+              accessible={false}
+            />
             <Image
               source={LOTUS}
               style={[styles.lotus, { tintColor: colors.primary }]}
@@ -162,7 +200,6 @@ export default function HomeScreen() {
                 styles.sloka,
                 {
                   color: colors.text,
-                  fontFamily: getScriptureFont(language),
                   fontStyle: language === "en" ? "italic" : "normal",
                   fontSize: language === "en" ? 22 : 21,
                   lineHeight: language === "en" ? 36 : 35,
@@ -175,7 +212,7 @@ export default function HomeScreen() {
             <Text
               style={[
                 styles.colophon,
-                { color: colors.brandText, fontFamily: getDisplayFont(language, "bold") },
+                { color: colors.brandText, fontWeight: "700" },
               ]}
             >
               || {todayVerse.chapter}.{todayVerse.verse_number} · {todayChapterName} ||
@@ -187,174 +224,195 @@ export default function HomeScreen() {
               resizeMode="contain"
             />
 
-            <Pressable
-              onPress={() => {
-                haptics.medium();
-                router.push(ROUTES.verse(todayVerse.id));
-              }}
-              style={[
-                styles.primaryCta,
-                {
-                  backgroundColor: isGlass ? "transparent" : colors.brandText,
-                  borderColor: isGlass
-                    ? "rgba(255,255,255,0.32)"
-                    : colors.brandText,
-                },
-              ]}
-              accessibilityRole="button"
-            >
-              {isGlass ? (
-                <LinearGradient
-                  pointerEvents="none"
-                  colors={["#8F6710", "#6F4E0B", "#8A6410"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={StyleSheet.absoluteFill}
+            <View style={styles.actionsRow}>
+              <PressableScale
+                onPress={() => {
+                  haptics.light();
+                  setShowSurprise(true);
+                }}
+                style={styles.shuffleButton}
+                accessibilityRole="button"
+                accessibilityLabel={t("home.surpriseVerse")}
+              >
+                <Image
+                  source={SHUFFLE_ROUND}
+                  style={[styles.shuffleIcon, { tintColor: colors.brandText }]}
+                  resizeMode="contain"
+                  accessible={false}
                 />
-              ) : null}
-              <Text style={[styles.primaryCtaText, { color: colors.onPrimary }]}>
-                {t("home.readTodaysVerse")} →
-              </Text>
-            </Pressable>
+              </PressableScale>
+              <PressableScale
+                onPress={() => {
+                  haptics.medium();
+                  router.push(ROUTES.verse(todayVerse.id));
+                }}
+                style={[
+                  styles.primaryCta,
+                  {
+                    backgroundColor: colors.brandText,
+                    borderColor: colors.brandText,
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t("home.readTodaysVerse")}
+                accessibilityState={{ selected: sealedToday }}
+              >
+                {sealedToday ? (
+                  <Ionicons
+                    name="checkmark"
+                    size={18}
+                    color={colors.onPrimary}
+                    accessible={false}
+                  />
+                ) : null}
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  maxFontSizeMultiplier={1.3}
+                  style={[styles.primaryCtaText, { color: colors.onPrimary }]}
+                >
+                  {t("home.readTodaysVerse")}
+                </Text>
+                <Ionicons
+                  name="arrow-forward"
+                  size={18}
+                  color={colors.onPrimary}
+                  accessible={false}
+                />
+              </PressableScale>
+            </View>
 
-            <Pressable
-              onPress={() => {
-                haptics.light();
-                setShowSurprise(true);
-              }}
-              style={[
-                styles.surpriseRow,
-                {
-                  backgroundColor: isGlass
-                    ? "rgba(255,255,255,0.14)"
-                    : colors.surface,
-                  borderColor: isGlass
-                    ? glassRuleStrong
-                    : colors.outline + "47",
-                },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={t("home.surpriseVerse")}
-            >
-              <Ionicons
-                name="gift-outline"
-                size={18}
-                color={colors.brandText}
-                accessible={false}
-              />
-              <Text style={[styles.dualText, { color: colors.brandText }]}>
-                {t("home.surpriseVerse")}
-              </Text>
-            </Pressable>
-
-            {!isGlass ? (
-              <View style={styles.leafRule}>
-                <View style={[styles.ruleLine, { backgroundColor: colors.outline + "8C" }]} />
-                <View style={[styles.ruleLine, { backgroundColor: colors.outline + "8C" }]} />
-              </View>
-            ) : null}
           </View>
         ) : null}
+
+        <ContinueReadingCard />
 
         <View style={styles.tocSection}>
             <View style={styles.tocHeaderRow}>
               <Text
                 style={[
                   styles.tocHeading,
-                  { color: colors.text, fontFamily: getDisplayFont(uiLanguage, "semi") },
+                  {
+                    color: isDark ? colors.brandText : colors.text,
+                    fontWeight: "600",
+                  },
                 ]}
               >
                 {t("home.chaptersRoman")}
               </Text>
             </View>
 
-            <View style={styles.tocList}>
-              {CHAPTER_SUMMARIES.map((chapter) => {
-                const name = getChapterName(chapter, language);
-                const details = getChapterById(String(chapter.id));
-                const total = chapter.verses;
-                const readKeys = details
-                  ? details.verses
-                      .filter((verse) =>
-                        isVerseRead(chapter.id, verse.verse_number)
-                      )
-                      .map((verse) => `${chapter.id}-${verse.verse_number}`)
-                  : [];
-                const read = getCoveredVerseCount(
-                  chapter.id,
-                  readKeys,
-                  total
-                );
-                const progress = total > 0 ? Math.round((read / total) * 100) : 0;
-                const meta = `${read} / ${total} ${t("home.versesCompleted")}`;
-                return (
-                  <Pressable
-                    key={chapter.id}
-                    onPress={() => {
-                      haptics.light();
-                      router.push(ROUTES.chapter(chapter.id));
-                    }}
-                    style={[
-                      styles.tocRow,
-                      {
-                        borderBottomColor: isGlass
-                          ? glassRuleHairline
-                          : colors.outline + "47",
-                      },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t("common.chapterN", { chapter: chapter.id })} ${name}, ${meta}`}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.7}
-                      style={[
-                        styles.tocNumeral,
-                        { color: colors.brandText, fontFamily: getDisplayFont(uiLanguage, "bold") },
-                      ]}
-                    >
-                      {roman(chapter.id)}
-                    </Text>
-                    <View style={styles.tocBody}>
-                      <Text
-                        numberOfLines={1}
+            <View style={styles.chapterGrid}>
+              {CHAPTER_ROWS.map((row, rowIndex) => (
+                <View key={rowIndex} style={styles.chapterRow}>
+                  {row.map((chapter) => {
+                    const name = getChapterName(chapter, language);
+                    const details = getChapterById(String(chapter.id));
+                    const total = chapter.verses;
+                    const readKeys = details
+                      ? details.verses
+                          .filter((verse) =>
+                            isVerseRead(chapter.id, verse.verse_number)
+                          )
+                          .map((verse) => `${chapter.id}-${verse.verse_number}`)
+                      : [];
+                    const read = getCoveredVerseCount(
+                      chapter.id,
+                      readKeys,
+                      total
+                    );
+                    const progress =
+                      total > 0 ? Math.round((read / total) * 100) : 0;
+                    const meta = `${read} / ${total} ${t("home.versesRead")}`;
+                    const image = CHAPTER_IMAGES[chapter.id] ?? chapter.image;
+                    return (
+                      <PressableScale
+                        key={chapter.id}
+                        onPress={() => {
+                          haptics.light();
+                          router.push(ROUTES.chapter(chapter.id));
+                        }}
+                        pressedScale={0.98}
                         style={[
-                          styles.tocName,
-                          { color: colors.text, fontFamily: getDisplayFont(language, "bold") },
-                        ]}
-                      >
-                        {name}
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={[styles.tocMeta, { color: colors.textMuted }]}
-                      >
-                        {meta}
-                      </Text>
-                      <View
-                        accessibilityRole="progressbar"
-                        accessibilityValue={{ min: 0, max: 100, now: progress }}
-                        style={[
-                          styles.tocTrack,
+                          styles.chapterCard,
                           {
-                            backgroundColor: isGlass
-                              ? glassRuleHairline
-                              : colors.outline + "47",
+                            backgroundColor: "transparent",
+                            borderColor: isGlass
+                              ? GlassTokens.border
+                              : colors.outline + "66",
                           },
                         ]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t("common.chapterN", {
+                          chapter: chapter.id,
+                        })} ${name}, ${meta}`}
                       >
-                        <View
+                        <View style={styles.chapterImageWrap}>
+                          <Image
+                            source={image}
+                            style={styles.chapterImage}
+                            resizeMode="cover"
+                          />
+                          <View style={styles.chapterNumeralBadge}>
+                            <Text
+                              style={[
+                                styles.chapterNumeralText,
+                                { fontWeight: "700" },
+                              ]}
+                            >
+                              {chapter.id}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text
+                          numberOfLines={2}
                           style={[
-                            styles.tocFill,
-                            { backgroundColor: colors.brandText, width: `${progress}%` },
+                            styles.chapterName,
+                            {
+                              color: isDark ? colors.brandText : colors.text,
+                              fontWeight: "700",
+                            },
                           ]}
-                        />
-                      </View>
-                    </View>
-                  </Pressable>
-                );
-              })}
+                        >
+                          {name}
+                        </Text>
+                        <View style={styles.chapterFooter}>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.chapterMeta, { color: colors.textMuted }]}
+                          >
+                            {meta}
+                          </Text>
+                          <View
+                            accessibilityRole="progressbar"
+                            accessibilityValue={{ min: 0, max: 100, now: progress }}
+                            style={[
+                              styles.chapterTrack,
+                              {
+                                backgroundColor: isGlass
+                                  ? glassRuleHairline
+                                  : colors.outline + "3D",
+                              },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.chapterFill,
+                                {
+                                  backgroundColor: colors.brandText,
+                                  width: `${progress}%`,
+                                },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      </PressableScale>
+                    );
+                  })}
+                  {row.length === 1 ? <View style={styles.chapterCardSpacer} /> : null}
+                </View>
+              ))}
             </View>
         </View>
       </ScrollView>
@@ -370,9 +428,8 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   scroll: {
-    paddingHorizontal: 14,
-    // Home carries the continue-reading bar above the nav dock.
-    paddingBottom: SCREEN_BOTTOM_PADDING + 56,
+    paddingHorizontal: 10,
+    paddingBottom: TAB_SCREEN_BOTTOM_PADDING,
   },
   leaf: {
     paddingTop: 18,
@@ -381,14 +438,9 @@ const styles = StyleSheet.create({
   leafTop: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     marginBottom: 6,
     gap: 8,
-  },
-  eyebrow: {
-    flexShrink: 1,
-    fontSize: 11,
-    fontWeight: "700",
   },
   readStatus: {
     fontSize: 11,
@@ -423,33 +475,41 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     marginVertical: 6,
   },
-  primaryCta: {
-    minHeight: 48,
-    borderRadius: 10,
+  actionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 14,
+  },
+  shuffleButton: {
+    width: 48,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
+  },
+  shuffleIcon: {
+    width: 48,
+    height: 48,
+  },
+  primaryCta: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
     borderWidth: 1,
     overflow: "hidden",
   },
   primaryCtaText: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    flexShrink: 1,
     fontSize: 16,
+    lineHeight: 22,
     fontWeight: "700",
-  },
-  surpriseRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    minHeight: 44,
-    marginTop: 12,
-    borderWidth: 1,
-    borderRadius: 10,
-  },
-  dualText: {
-    fontFamily: "PlayfairDisplay_600SemiBold",
-    fontSize: 14,
-    fontWeight: "600",
+    textAlign: "center",
   },
   leafRule: {
     marginTop: 18,
@@ -464,18 +524,86 @@ const styles = StyleSheet.create({
   },
   glassLeaf: {
     marginTop: 10,
-    marginBottom: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 20,
+    marginBottom: 4,
+    paddingHorizontal: 26,
+    paddingTop: 22,
+    paddingBottom: 18,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.78)",
+    borderColor: GlassTokens.border,
     borderRadius: 24,
-    backgroundColor: "rgba(255,255,255,0.36)",
+    backgroundColor: "#FCF7EC",
     overflow: "hidden",
     shadowColor: "#4A3520",
     shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.12,
     shadowRadius: 30,
+  },
+  darkLeaf: {
+    marginTop: 10,
+    marginBottom: 4,
+    paddingHorizontal: 26,
+    paddingTop: 22,
+    paddingBottom: 18,
+    borderWidth: 1,
+    borderRadius: 24,
+    backgroundColor: "#12110F",
+    overflow: "hidden",
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.3,
+    shadowRadius: 30,
+  },
+  decorCorner: {
+    position: "absolute",
+    width: 100,
+    height: 100,
+  },
+  decorCornerTopLeft: {
+    top: 1,
+    left: 1,
+  },
+  decorCornerTopRight: {
+    top: 1,
+    right: 1,
+  },
+  decorCornerBottomRight: {
+    right: 1,
+    bottom: 1,
+  },
+  decorCornerBottomLeft: {
+    left: 1,
+    bottom: 1,
+  },
+  frameOuter: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    right: 12,
+    bottom: 12,
+    borderWidth: 1,
+    borderRadius: 16,
+  },
+  frameInner: {
+    position: "absolute",
+    top: 15.5,
+    left: 15.5,
+    right: 15.5,
+    bottom: 15.5,
+    borderWidth: 0.6,
+    borderRadius: 13,
+  },
+  frameCenterWrap: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  frameCenter: {
+    width: 150,
+    height: 30,
   },
   tocHeaderRow: {
     flexDirection: "row",
@@ -489,50 +617,74 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: "600",
   },
-  tocList: {
+  chapterGrid: {
     flexDirection: "column",
-  },
-  tocRow: {
-    width: "100%",
-    minHeight: 52,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 10,
-    paddingHorizontal: 2,
-    flexDirection: "row",
-    alignItems: "flex-start",
     gap: 12,
   },
-  tocNumeral: {
-    width: 44,
-    flexShrink: 0,
+  chapterRow: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "stretch",
+  },
+  chapterCard: {
+    flex: 1,
+    padding: 8,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "column",
+  },
+  chapterCardSpacer: {
+    flex: 1,
+  },
+  chapterImageWrap: {
+    height: 132,
+    borderRadius: 12,
+    overflow: "hidden",
+    marginBottom: 10,
+  },
+  chapterImage: {
+    width: "100%",
+    height: "100%",
+  },
+  chapterNumeralBadge: {
+    position: "absolute",
+    top: 6,
+    left: 6,
+    minWidth: 24,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: "rgba(20, 16, 10, 0.56)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chapterNumeralText: {
+    color: "#FFF8E7",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  chapterName: {
     fontSize: 16,
+    lineHeight: 21,
     fontWeight: "700",
-    paddingTop: 2,
+    minHeight: 42,
   },
-  tocBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
+  chapterFooter: {
+    marginTop: 8,
+    gap: 6,
   },
-  tocName: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: "700",
-  },
-  tocMeta: {
+  chapterMeta: {
     fontSize: 11,
     ...uiBold,
-    marginTop: 2,
   },
-  tocTrack: {
-    height: 4,
+  chapterTrack: {
+    height: 3,
     width: "100%",
-    marginTop: 6,
-    borderRadius: 2,
+    borderRadius: 999,
     overflow: "hidden",
   },
-  tocFill: {
+  chapterFill: {
     height: "100%",
-    borderRadius: 2,
+    borderRadius: 999,
   },
 });

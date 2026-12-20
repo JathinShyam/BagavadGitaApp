@@ -13,7 +13,7 @@ type Props = ViewProps & {
 };
 
 /**
- * Liquid-Glass surface for the optional Glass theme.
+ * Liquid-Glass surface for the light theme.
  *
  * React Native has no CSS `backdrop-filter`; expo-blur provides the native
  * equivalent. When the reader turns on Reduce Transparency (or on platforms

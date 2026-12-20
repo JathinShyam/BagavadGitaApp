@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import { StyleSheet } from "react-native";
-import { Text } from "react-native-paper";
+import { Text } from "@/components/ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -14,8 +14,8 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
   withSequence,
-  runOnJS,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useAppTheme } from "@/hooks/useAppTheme";
 
 export type ToastType = "success" | "info" | "warning" | "error";
@@ -92,7 +92,7 @@ const Toast: React.FC<ToastProps> = ({
         withTiming(1, { duration: 300 }),
         withTiming(1, { duration: duration }),
         withTiming(0, { duration: 300 }, (finished) => {
-          if (finished) runOnJS(hideToast)();
+          if (finished) scheduleOnRN(hideToast);
         })
       );
     }

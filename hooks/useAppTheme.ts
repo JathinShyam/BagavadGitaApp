@@ -4,12 +4,7 @@ import { Palette } from "@/theme/design-tokens";
 export const useAppTheme = () => {
   const { theme, resolvedTheme, reduceTransparency } = useTheme();
 
-  const colors =
-    resolvedTheme === "dark"
-      ? Palette.dark
-      : resolvedTheme === "glass"
-        ? Palette.glass
-        : Palette.light;
+  const colors = resolvedTheme === "dark" ? Palette.dark : Palette.light;
 
   return {
     colors,
@@ -18,7 +13,8 @@ export const useAppTheme = () => {
     reduceTransparency,
     isDark: resolvedTheme === "dark",
     isLight: resolvedTheme === "light",
-    isGlass: resolvedTheme === "glass",
+    /** The light theme is the Liquid Glass light surface treatment. */
+    isGlass: resolvedTheme === "light",
   };
 };
 

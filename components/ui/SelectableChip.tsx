@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import {
   Pressable,
+  StyleSheet,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
@@ -15,6 +16,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { Duration, Spring } from "@/theme/motion";
+import { fontFamilyFor, hasIndicScript } from "@/lib/app-font";
 
 /**
  * Chip that eases between its idle and selected colours and gives a small
@@ -55,6 +57,14 @@ export function SelectableChip({
 }: Props) {
   const progress = useSharedValue(selected ? 1 : 0);
   const pop = useSharedValue(1);
+  const flatLabel = StyleSheet.flatten(labelStyle) ?? {};
+  const fontFamily =
+    flatLabel.fontFamily ??
+    fontFamilyFor(
+      flatLabel.fontWeight,
+      flatLabel.fontStyle === "italic",
+      hasIndicScript(label)
+    );
 
   useEffect(() => {
     progress.value = withTiming(selected ? 1 : 0, {
@@ -100,7 +110,13 @@ export function SelectableChip({
       accessibilityLabel={accessibilityLabel ?? label}
     >
       <Animated.View style={[containerStyle, containerAnimatedStyle]}>
-        <Animated.Text style={[labelStyle, labelAnimatedStyle]}>
+        <Animated.Text
+          style={[
+            labelStyle,
+            fontFamily ? { fontFamily } : undefined,
+            labelAnimatedStyle,
+          ]}
+        >
           {label}
         </Animated.Text>
       </Animated.View>

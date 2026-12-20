@@ -26,54 +26,30 @@ function contrastRatio(foreground: string, background: string): number {
 
 /** WCAG AA for normal text (1.4.3). */
 const AA_TEXT = 4.5;
-/** WCAG AA for meaningful graphics and large text (1.4.11 / 1.4.3). */
-const AA_GRAPHIC = 3;
 
-describe("light palette contrast (BUG-025)", () => {
-  const { background, surface, surfaceElevated } = Palette.light;
+describe("light (glass) palette contrast", () => {
+  const { background } = Palette.light;
 
   it.each([
     ["brandText", Palette.light.brandText],
     ["text", Palette.light.text],
     ["textMuted", Palette.light.textMuted],
     ["success", Palette.light.success],
+    ["warning", Palette.light.warning],
     ["danger", Palette.light.danger],
-  ])("%s passes AA on background and surface", (_name, color) => {
-    expect(contrastRatio(color, background)).toBeGreaterThanOrEqual(AA_TEXT);
-    expect(contrastRatio(color, surface)).toBeGreaterThanOrEqual(AA_TEXT);
-  });
-
-  it.each([
-    ["text", Palette.light.text],
-    ["textMuted", Palette.light.textMuted],
-  ])("%s passes AA on the elevated toast surface", (_name, color) => {
-    expect(contrastRatio(color, surfaceElevated)).toBeGreaterThanOrEqual(AA_TEXT);
-  });
-
-  it.each([
     ["streakFlame", Palette.light.streakFlame],
     ["streakAtRisk", Palette.light.streakAtRisk],
     ["streakBroken", Palette.light.streakBroken],
     ["streakFrozen", Palette.light.streakFrozen],
-  ])("%s stays legible on every light surface", (_name, color) => {
-    for (const bg of [background, surface, surfaceElevated]) {
-      expect(contrastRatio(color, bg)).toBeGreaterThanOrEqual(AA_TEXT);
-    }
+  ])("%s passes AA on the light canvas and translucent-white surface", (_name, color) => {
+    expect(contrastRatio(color, background)).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(contrastRatio(color, "#FFFFFF")).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
-  it("the primary CTA label passes AA on its fill", () => {
+  it("keeps the light CTA label legible", () => {
     expect(
       contrastRatio(Palette.light.onPrimary, Palette.light.brandText)
     ).toBeGreaterThanOrEqual(AA_TEXT);
-  });
-
-  it("warning is legible as a graphic", () => {
-    expect(contrastRatio(Palette.light.warning, background)).toBeGreaterThanOrEqual(
-      AA_GRAPHIC
-    );
-    expect(contrastRatio(Palette.light.warning, surface)).toBeGreaterThanOrEqual(
-      AA_GRAPHIC
-    );
   });
 
   it("keeps decorative brand gold separate from text gold", () => {
@@ -82,29 +58,11 @@ describe("light palette contrast (BUG-025)", () => {
   });
 });
 
-describe("glass palette contrast", () => {
-  const glassBackground = Palette.glass.background;
-
-  it.each([
-    ["brandText", Palette.glass.brandText],
-    ["text", Palette.glass.text],
-    ["textMuted", Palette.glass.textMuted],
-    ["streakFlame", Palette.glass.streakFlame],
-    ["streakFrozen", Palette.glass.streakFrozen],
-  ])("%s passes AA on the glass canvas and a translucent-white surface", (_name, color) => {
-    expect(contrastRatio(color, glassBackground)).toBeGreaterThanOrEqual(AA_TEXT);
-    expect(contrastRatio(color, "#FFFFFF")).toBeGreaterThanOrEqual(AA_TEXT);
-  });
-
-  it("keeps the glass CTA label legible", () => {
-    expect(
-      contrastRatio(Palette.glass.onPrimary, Palette.glass.brandText)
-    ).toBeGreaterThanOrEqual(AA_TEXT);
-  });
-});
-
 describe("dark palette contrast", () => {
-  const { background, surface, surfaceElevated } = Palette.dark;
+  const { background } = Palette.dark;
+  // Approximate the translucent glass surfaces composited over the dark canvas.
+  const glassSurface = "#121211";
+  const glassSurfaceElevated = "#191816";
 
   it.each([
     ["brandText", Palette.dark.brandText],
@@ -115,7 +73,8 @@ describe("dark palette contrast", () => {
     ["danger", Palette.dark.danger],
   ])("%s passes AA on background and surface", (_name, color) => {
     expect(contrastRatio(color, background)).toBeGreaterThanOrEqual(AA_TEXT);
-    expect(contrastRatio(color, surface)).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(contrastRatio(color, glassSurface)).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(contrastRatio(color, glassSurfaceElevated)).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
   it.each([
@@ -124,7 +83,7 @@ describe("dark palette contrast", () => {
     ["streakBroken", Palette.dark.streakBroken],
     ["streakFrozen", Palette.dark.streakFrozen],
   ])("%s stays legible on every dark surface", (_name, color) => {
-    for (const bg of [background, surface, surfaceElevated]) {
+    for (const bg of [background, glassSurface, glassSurfaceElevated]) {
       expect(contrastRatio(color, bg)).toBeGreaterThanOrEqual(AA_TEXT);
     }
   });

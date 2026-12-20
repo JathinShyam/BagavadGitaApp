@@ -1,10 +1,9 @@
 import { useEffect } from "react";
 import { StyleSheet, View, Dimensions } from "react-native";
-import { Text } from "react-native-paper";
+import { Text } from "@/components/ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
   Easing,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -12,8 +11,10 @@ import Animated, {
   withTiming,
   withSpring,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { useAppTheme } from "@/hooks/useAppTheme";
+import { GlassGradientBackdrop } from "@/components/ui/GlassGradientBackdrop";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Duration, Spring } from "@/theme/motion";
 import { getAppTitle } from "@/constants/languages";
@@ -62,7 +63,7 @@ export function LaunchIntro({ onFinish }: Props) {
       overlayOpacity.value = withDelay(
         600,
         withTiming(0, { duration: Duration.fast }, (finished) => {
-          if (finished) runOnJS(onFinish)();
+          if (finished) scheduleOnRN(onFinish);
         })
       );
       return;
@@ -101,7 +102,7 @@ export function LaunchIntro({ onFinish }: Props) {
     overlayOpacity.value = withDelay(
       620,
       withTiming(0, { duration: 280, easing: Easing.inOut(Easing.quad) }, (finished) => {
-        if (finished) runOnJS(finish)();
+        if (finished) scheduleOnRN(finish);
       })
     );
     // Shared values are stable references; the intro runs once per mode.
@@ -146,6 +147,7 @@ export function LaunchIntro({ onFinish }: Props) {
         overlayStyle,
       ]}
     >
+      <GlassGradientBackdrop />
       {/* Soft ambient wash — barely above theme background */}
       <View
         style={[
@@ -188,9 +190,7 @@ export function LaunchIntro({ onFinish }: Props) {
               styles.telugu,
               {
                 color: colors.brandText,
-                // Playfair is Latin-only; Indic titles use the platform serif.
-                fontFamily:
-                  uiLanguage === "en" ? "PlayfairDisplay_700Bold" : undefined,
+                fontWeight: "700",
                 // Latin-only tracking; Indic scripts need their conjuncts intact.
                 letterSpacing: uiLanguage === "en" ? 0.5 : 0,
               },

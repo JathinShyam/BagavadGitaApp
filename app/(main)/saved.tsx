@@ -1,39 +1,56 @@
 import { useCallback, useState } from "react";
 import {
   Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { Text } from "react-native-paper";
+import { Text } from "@/components/ui/AppText";
 import { useFocusEffect, useRouter } from "expo-router";
+import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { ScreenShell, SCREEN_BOTTOM_PADDING } from "@/components/layout/ScreenShell";
+import {
+  ScreenShell,
+  TAB_SCREEN_BOTTOM_PADDING,
+} from "@/components/layout/ScreenShell";
+import { ReflectionSheet } from "@/components/verse/ReflectionSheet";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useAppTheme } from "@/hooks/useAppTheme";
-import { uiBold } from "@/theme/design-tokens";
+import {
+  GlassTokens,
+  Radius,
+  Spacing,
+  Type,
+  uiBold,
+} from "@/theme/design-tokens";
 import { useContentLanguage } from "@/context/language-context";
 import { useTranslation } from "@/hooks/useTranslation";
 import { haptics } from "@/lib/haptics";
-import { tracking } from "@/lib/i18n";
-import { getDisplayFont } from "@/lib/display-font";
-import { getScriptureFont } from "@/lib/scripture-font";
-import { getReadingFont } from "@/lib/reading-font";
 import { STORAGE_KEYS } from "@/constants/storage-keys";
 import { ROUTES } from "@/constants/routes";
 import { getVerseById } from "@/data/verses/verse-catalog";
 import { getVerseMeaning, getVerseSloka } from "@/lib/verse-content";
 import { getAllVerseNotes, setVerseNote } from "@/lib/verse-notes";
 import { getVerseForDate } from "@/lib/daily-verse";
+import type { ContentLanguage } from "@/constants/languages";
 import type { VerseNotes } from "@/types";
 
 const CHARIOT = require("../../assets/images/saved-chariot-lineart.png");
+const CHARIOT_WHEEL = require("../../assets/images/chariot-wheel.png");
+const WHEEL_SIZE = 116;
+const WHEEL_START_OFFSET = 36;
 
 type SavedVerse = {
   id: string;
@@ -46,9 +63,355 @@ type SavedVerse = {
 
 type Entry = SavedVerse & { note?: string };
 
-export default function SavedScreen() {
+
+const SWIPE_ACTION_WIDTH = 92;
+const SWIPE_ACTION_GAP = 8;
+const SWIPE_ACTION_SURFACE_WIDTH = SWIPE_ACTION_WIDTH - SWIPE_ACTION_GAP;
+const SWIPE_ACTION_VERTICAL_INSET = 6;
+
+function SwipeAction({
+  side,
+  translation,
+  color,
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  side: "left" | "right";
+  translation: SharedValue<number>;
+  color: string;
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  // Reveal the red surface only as the card moves, leaving a small gap so the
+  // card's rounded edge stays visible instead of merging into a straight edge.
+  const surfaceStyle = useAnimatedStyle(() => {
+    const width = Math.max(
+      0,
+      Math.min(
+        SWIPE_ACTION_SURFACE_WIDTH,
+        Math.abs(translation.get()) - SWIPE_ACTION_GAP
+      )
+    );
+    return { width, opacity: width > 0.01 ? 1 : 0 };
+  });
+  const contentStyle = useAnimatedStyle(() => {
+    const width = Math.max(
+      0,
+      Math.min(
+        SWIPE_ACTION_SURFACE_WIDTH,
+        Math.abs(translation.get()) - SWIPE_ACTION_GAP
+      )
+    );
+    const fadeStart = 40;
+    return {
+      opacity:
+        width <= fadeStart
+          ? 0
+          : Math.min(1, (width - fadeStart) / 24),
+    };
+  });
+
+  return (
+    <Animated.View
+      style={[
+        styles.swipeAction,
+        side === "left" ? styles.swipeActionLeft : styles.swipeActionRight,
+      ]}
+    >
+      <Animated.View
+        style={[
+          styles.swipeActionSurface,
+          side === "left"
+            ? styles.swipeActionSurfaceLeft
+            : styles.swipeActionSurfaceRight,
+          { backgroundColor: color },
+          surfaceStyle,
+        ]}
+      >
+        <Animated.View style={[styles.swipeActionContent, contentStyle]}>
+          <Pressable
+            onPress={onPress}
+            style={styles.swipeActionPress}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+          >
+            <Ionicons
+              name="trash-outline"
+              size={20}
+              color="#FFFFFF"
+              accessible={false}
+            />
+            <Text style={styles.swipeActionText}>{label}</Text>
+          </Pressable>
+        </Animated.View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+function SavedRow({
+  entry,
+  language,
+  onEdit,
+  onOpen,
+  onRemoved,
+}: {
+  entry: Entry;
+  language: ContentLanguage;
+  onEdit: () => void;
+  onOpen: () => void;
+  onRemoved: (id: string) => void;
+}) {
   const { colors, isGlass } = useAppTheme();
-  const { language, uiLanguage } = useContentLanguage();
+  const { t } = useTranslation();
+  const { width: windowWidth } = useWindowDimensions();
+  const translateX = useSharedValue(0);
+  const unsavedOpacity = useSharedValue(0);
+  const wheelBaseTranslateX = useSharedValue(0);
+  const wheelTranslateX = useSharedValue(0);
+  const wheelRotate = useSharedValue(0);
+  const wheelScale = useSharedValue(0.62);
+  const wheelOpacity = useSharedValue(0);
+  const [removing, setRemoving] = useState(false);
+
+  const verse = getVerseById(entry.id);
+  const sloka = verse
+    ? getVerseSloka(verse, language)
+    : (entry.sloka ?? entry.teluguSloka ?? "");
+  const meaning = verse
+    ? getVerseMeaning(verse, language)
+    : (entry.meaning ?? "");
+  const note = entry.note;
+
+  const startRemove = (side: "left" | "right") => {
+    if (removing) return;
+    setRemoving(true);
+    haptics.medium();
+    unsavedOpacity.set(withTiming(1, { duration: 120 }));
+    const direction = side === "left" ? 1 : -1;
+    const target = direction * (windowWidth + 48);
+    translateX.set(
+      withTiming(target, {
+        duration: 360,
+        easing: Easing.out(Easing.cubic),
+      })
+    );
+    wheelOpacity.set(withTiming(1, { duration: 140 }));
+    wheelScale.set(
+      withTiming(1, { duration: 200, easing: Easing.out(Easing.back(1.4)) })
+    );
+    const start = -direction * WHEEL_START_OFFSET;
+    wheelBaseTranslateX.set(start);
+    const travel = direction * (windowWidth / 2 + WHEEL_SIZE + 24);
+    const radius = WHEEL_SIZE / 2;
+    const spin =
+      (Math.abs(travel - start) / radius) * (180 / Math.PI) * direction;
+    wheelRotate.set(
+      withTiming(spin, {
+        duration: 720,
+        easing: Easing.in(Easing.cubic),
+      })
+    );
+    wheelTranslateX.set(
+      withTiming(
+        travel,
+        { duration: 720, easing: Easing.in(Easing.cubic) },
+        (finished) => {
+          if (finished) scheduleOnRN(onRemoved, entry.id);
+        }
+      )
+    );
+  };
+
+  const exitStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.get() }],
+  }));
+  const unsavedStyle = useAnimatedStyle(() => ({
+    opacity: unsavedOpacity.get(),
+  }));
+  const wheelStyle = useAnimatedStyle(() => ({
+    opacity: wheelOpacity.get(),
+    transform: [
+      { translateX: wheelBaseTranslateX.get() + wheelTranslateX.get() },
+      { rotate: `${wheelRotate.get()}deg` },
+      { scale: wheelScale.get() },
+    ],
+  }));
+
+  const renderAction = (
+    side: "left" | "right",
+    translation: SharedValue<number>
+  ) => (
+    <SwipeAction
+      side={side}
+      translation={translation}
+      color={colors.danger}
+      label={t("saved.removeAction")}
+      accessibilityLabel={`${t("saved.removeAction")} — ${t("common.chapterVerseN", {
+        chapter: entry.chapter,
+        verse: entry.verse_number,
+      })}`}
+      onPress={() => startRemove(side)}
+    />
+  );
+
+  return (
+    <View style={styles.swipeContainer}>
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.unsavedBg, unsavedStyle]}
+      >
+        <Ionicons
+          name="bookmark-outline"
+          size={20}
+          color={colors.brandText}
+          accessible={false}
+        />
+        <Text style={[styles.unsavedText, { color: colors.brandText }]}>
+          {t("saved.unsaved")}
+        </Text>
+      </Animated.View>
+      <Animated.View style={exitStyle}>
+        <ReanimatedSwipeable
+          friction={1}
+          leftThreshold={64}
+          rightThreshold={64}
+          overshootLeft={false}
+          overshootRight={false}
+          containerStyle={styles.swipeable}
+          renderLeftActions={(_, translation) =>
+            renderAction("left", translation)
+          }
+          renderRightActions={(_, translation) =>
+            renderAction("right", translation)
+          }
+        >
+          <View
+            style={[
+              styles.entry,
+              {
+                backgroundColor: isGlass ? colors.background : "#171614",
+                borderColor: isGlass
+                  ? GlassTokens.border
+                  : colors.outline + "47",
+              },
+            ]}
+          >
+            <View style={styles.entryTop}>
+              <Text
+                style={[
+                  styles.ref,
+                  { color: colors.brandText, fontWeight: "700" },
+                ]}
+              >
+                {t("common.chapterVerseN", {
+                  chapter: entry.chapter,
+                  verse: entry.verse_number,
+                })}
+              </Text>
+              <View style={styles.entryActions}>
+                <PressableScale
+                  onPress={onEdit}
+                  style={[
+                    styles.editButton,
+                    { borderColor: colors.outline + "55" },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("saved.editReflection")}
+                >
+                  <Ionicons
+                    name="create-outline"
+                    size={18}
+                    color={colors.brandText}
+                    accessible={false}
+                  />
+                </PressableScale>
+                <PressableScale
+                  onPress={onOpen}
+                  style={[
+                    styles.openButton,
+                    { borderColor: colors.outline + "55" },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("saved.openA11y", {
+                    chapter: entry.chapter,
+                    verse: entry.verse_number,
+                  })}
+                >
+                  <Text style={[styles.openText, { color: colors.text }]}>
+                    {t("saved.openShort")}
+                  </Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={15}
+                    color={colors.brandText}
+                    accessible={false}
+                  />
+                </PressableScale>
+              </View>
+            </View>
+
+            <Text
+              style={[
+                styles.sloka,
+                {
+                  color: colors.text,
+                  fontStyle: language === "en" ? "italic" : "normal",
+                },
+              ]}
+            >
+              {sloka}
+            </Text>
+            <Text style={[styles.meaning, { color: colors.text }]}>
+              {meaning}
+            </Text>
+
+            {note ? (
+              <View style={[styles.note, { borderLeftColor: colors.brandText }]}>
+                <View style={styles.noteLabel}>
+                  <Ionicons
+                    name="create-outline"
+                    size={14}
+                    color={colors.brandText}
+                    accessible={false}
+                  />
+                  <Text style={[styles.noteLabelText, { color: colors.brandText }]}>
+                    {t("saved.personalReflection")}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.noteText,
+                    {
+                      color: colors.text,
+                      fontStyle: language === "en" ? "italic" : "normal",
+                    },
+                  ]}
+                >
+                  “{note}”
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </ReanimatedSwipeable>
+      </Animated.View>
+      <View pointerEvents="none" style={styles.wheelWrap}>
+        <Animated.Image
+          source={CHARIOT_WHEEL}
+          style={[styles.wheel, wheelStyle]}
+          resizeMode="contain"
+          accessible={false}
+        />
+      </View>
+    </View>
+  );
+}
+
+export default function SavedScreen() {
+  const { colors } = useAppTheme();
+  const { language } = useContentLanguage();
   const { t } = useTranslation();
   const router = useRouter();
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -103,6 +466,20 @@ export default function SavedScreen() {
     await load();
   };
 
+  const removeEntry = async (id: string) => {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEYS.SAVED_VERSES);
+      const saved = raw ? (JSON.parse(raw) as SavedVerse[]) : [];
+      await AsyncStorage.setItem(
+        STORAGE_KEYS.SAVED_VERSES,
+        JSON.stringify(saved.filter((item) => item.id !== id))
+      );
+      await setVerseNote(id, "");
+    } catch {}
+    haptics.success();
+    await load();
+  };
+
   const today = getVerseForDate(new Date(), language);
 
   return (
@@ -112,37 +489,23 @@ export default function SavedScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          {entries.length > 0 ? (
-            <Image
-              source={CHARIOT}
-              style={[styles.headerArt, { tintColor: colors.primary }]}
-              resizeMode="contain"
-            />
-          ) : null}
+          <Image
+            source={CHARIOT}
+            style={[styles.headerSilhouette, { tintColor: colors.primary }]}
+            resizeMode="contain"
+            accessible={false}
+          />
           <Text
+            accessibilityRole="header"
             style={[
-              styles.eyebrow,
-              {
-                color: colors.brandText,
-                letterSpacing: tracking(uiLanguage, 1),
-                textTransform: uiLanguage === "en" ? "uppercase" : "none",
-              },
+              styles.title,
+              { color: colors.text, fontWeight: "700" },
             ]}
           >
             {t("saved.eyebrow")}
           </Text>
-          <Text
-            style={[
-              styles.title,
-              { color: colors.text, fontFamily: getDisplayFont(uiLanguage, "bold") },
-            ]}
-          >
-            {t("saved.commonplaceTitle")}
-          </Text>
           <Text style={[styles.sub, { color: colors.textMuted }]}>
-            {entries.length === 1
-              ? t("saved.savedLeavesOne")
-              : t("saved.savedLeaves", { count: entries.length })}
+            {t("saved.subtitle")}
           </Text>
         </View>
 
@@ -152,289 +515,217 @@ export default function SavedScreen() {
               source={CHARIOT}
               style={[styles.chariot, { tintColor: colors.primary }]}
               resizeMode="contain"
+              accessible={false}
             />
             <Text
               style={[
                 styles.emptyTitle,
-                { color: colors.text, fontFamily: getDisplayFont(uiLanguage, "bold") },
+                { color: colors.text, fontWeight: "700" },
               ]}
             >
-              {t("saved.emptyCommonplace")}
+              {t("saved.emptyTitle")}
             </Text>
-            <Pressable
+            <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
+              {t("saved.emptySubtitle")}
+            </Text>
+            <PressableScale
               onPress={() => {
-                if (today) router.push(ROUTES.verse(today.id));
+                if (today) {
+                  haptics.medium();
+                  router.push(ROUTES.verse(today.id));
+                }
               }}
               style={[styles.emptyCta, { backgroundColor: colors.brandText }]}
               accessibilityRole="button"
             >
               <Text style={[styles.emptyCtaText, { color: colors.onPrimary }]}>
-                {t("home.readTodaysVerse")} →
+                {t("saved.readTodaysVerse")}
               </Text>
-            </Pressable>
+              <Ionicons
+                name="arrow-forward"
+                size={18}
+                color={colors.onPrimary}
+                accessible={false}
+              />
+            </PressableScale>
           </View>
         ) : (
           <View style={styles.list}>
-            {entries.map((entry) => {
-              const verse = getVerseById(entry.id);
-              const sloka = verse
-                ? getVerseSloka(verse, language)
-                : (entry.sloka ?? entry.teluguSloka ?? "");
-              const meaning = verse
-                ? getVerseMeaning(verse, language)
-                : (entry.meaning ?? "");
-              const note = notes[entry.id]?.text ?? entry.note;
-              return (
-                <View
-                  key={entry.id}
-                  style={[
-                    styles.entry,
-                    {
-                      backgroundColor: isGlass
-                        ? "rgba(255,255,255,0.26)"
-                        : colors.surface,
-                      borderColor: isGlass
-                        ? "rgba(255,255,255,0.6)"
-                        : colors.outline + "47",
-                    },
-                  ]}
-                >
-                  <View style={styles.entryTop}>
-                    <Text
-                      style={[
-                        styles.ref,
-                        { color: colors.brandText, fontFamily: getDisplayFont(language, "bold") },
-                      ]}
-                    >
-                      {t("common.chapterVerseN", {
-                        chapter: entry.chapter,
-                        verse: entry.verse_number,
-                      })}
-                    </Text>
-                    <View style={styles.entryActions}>
-                      <Pressable
-                        onPress={() => openEdit(entry)}
-                        style={[styles.editButton, { borderColor: colors.outline + "55" }]}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("saved.editReflection")}
-                      >
-                        <Ionicons name="create-outline" size={14} color={colors.brandText} />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => router.push(ROUTES.verse(entry.id))}
-                        style={[styles.openButton, { borderColor: colors.outline + "55" }]}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                      >
-                        <Text style={[styles.openText, { color: colors.text }]}>
-                          {t("saved.openShort")}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.sloka,
-                      {
-                        color: colors.text,
-                        fontFamily: getScriptureFont(language),
-                        fontStyle: language === "en" ? "italic" : "normal",
-                      },
-                    ]}
-                  >
-                    {sloka}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.meaning,
-                      { color: colors.text, fontFamily: getReadingFont(language) },
-                    ]}
-                  >
-                    {meaning}
-                  </Text>
-
-                  {note ? (
-                    <View
-                      style={[
-                        styles.note,
-                        {
-                        backgroundColor: isGlass
-                          ? "rgba(255,255,255,0.12)"
-                          : colors.background,
-                        borderLeftColor: colors.streakFlame,
-                      },
-                      ]}
-                    >
-                      <View style={styles.noteLabel}>
-                        <Ionicons name="create-outline" size={14} color={colors.streakFlame} />
-                        <Text style={[styles.noteLabelText, { color: colors.streakFlame }]}>
-                          {t("saved.personalReflection")}
-                        </Text>
-                      </View>
-                      <Text style={[styles.noteText, { color: colors.text }]}>“{note}”</Text>
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })}
+            {entries.map((entry) => (
+              <SavedRow
+                key={entry.id}
+                entry={entry}
+                language={language}
+                onEdit={() => openEdit(entry)}
+                onOpen={() => {
+                  haptics.light();
+                  router.push(ROUTES.verse(entry.id));
+                }}
+                onRemoved={removeEntry}
+              />
+            ))}
           </View>
         )}
       </ScrollView>
 
-      <Modal
+      <ReflectionSheet
         visible={editing !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setEditing(null)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalBackdrop}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setEditing(null)}
-            accessibilityLabel={t("common.close")}
-          />
-          <View style={[styles.sheet, { backgroundColor: colors.raised }]}>
-            <View style={styles.sheetTop}>
-              <View>
-                <Text style={[styles.eyebrow, { color: colors.brandText }]}>
-                  {t("saved.marginalia", {
-                    ref: editing ? editing.id.replace("-", ".") : "",
-                  })}
-                </Text>
-                <Text
-                  style={[
-                    styles.sheetTitle,
-                    { color: colors.text, fontFamily: getDisplayFont(uiLanguage, "bold") },
-                  ]}
-                >
-                  {t("saved.personalReflection")}
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => setEditing(null)}
-                style={[
-                  styles.doneButton,
-                  {
-                    borderColor: isGlass
-                      ? "rgba(255,255,255,0.9)"
-                      : colors.outline + "55",
-                  },
-                ]}
-                accessibilityRole="button"
-              >
-                <Text style={{ color: colors.text, fontSize: 11, ...uiBold }}>
-                  {t("common.done")} ✓
-                </Text>
-              </Pressable>
-            </View>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              multiline
-              autoFocus
-              placeholder={t("verse.reflectionPlaceholder")}
-              placeholderTextColor={colors.textMuted}
-              style={[
-                styles.input,
-                {
-                  color: colors.text,
-                  borderColor: isGlass
-                    ? "rgba(255,255,255,0.8)"
-                    : colors.outline + "8C",
-                  backgroundColor: isGlass
-                    ? "rgba(255,255,255,0.3)"
-                    : colors.background,
-                },
-              ]}
-            />
-            <Pressable
-              onPress={() => void saveNote()}
-              style={[styles.saveButton, { backgroundColor: colors.brandText }]}
-              accessibilityRole="button"
-            >
-              <Text style={{ color: colors.onPrimary, fontSize: 14, fontWeight: "700" }}>
-                {t("common.save")}
-              </Text>
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        reference={editing ? editing.id.replace("-", ".") : ""}
+        value={draft}
+        onChangeText={setDraft}
+        onClose={() => setEditing(null)}
+        onSave={() => void saveNote()}
+        saveLabel={t("common.save")}
+      />
     </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: {
-    paddingHorizontal: 22,
-    paddingBottom: SCREEN_BOTTOM_PADDING,
+    paddingHorizontal: 10,
+    paddingBottom: TAB_SCREEN_BOTTOM_PADDING,
   },
   header: {
     paddingTop: 12,
     position: "relative",
   },
-  headerArt: {
+  headerSilhouette: {
     position: "absolute",
-    top: 0,
-    right: -4,
-    width: 92,
-    height: 76,
-    opacity: 0.3,
-  },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: "700",
+    top: 36,
+    right: -14,
+    width: 128,
+    height: 99,
+    opacity: 0.31,
   },
   title: {
-    fontSize: 26,
-    fontWeight: "700",
-    marginTop: 2,
+    ...Type.title,
+    marginTop: 4,
   },
   sub: {
-    fontSize: 13,
+    ...Type.bodySm,
     marginTop: 4,
-    marginBottom: 14,
+    marginBottom: 16,
   },
   empty: {
-    paddingTop: 48,
+    paddingTop: 40,
     paddingHorizontal: 16,
     alignItems: "center",
-    gap: 12,
+    gap: Spacing.sm,
   },
   chariot: {
-    width: 130,
-    height: 96,
-    opacity: 0.6,
+    width: 176,
+    height: 136,
+    opacity: 0.66,
+    marginBottom: Spacing.xs,
   },
   emptyTitle: {
+    ...Type.heading,
     fontSize: 22,
+    lineHeight: 28,
     textAlign: "center",
+  },
+  emptySubtitle: {
+    ...Type.bodySm,
+    textAlign: "center",
+    maxWidth: 300,
   },
   emptyCta: {
     width: "100%",
     minHeight: 48,
-    borderRadius: 10,
+    borderRadius: Radius.sm,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 4,
+    gap: 8,
+    marginTop: Spacing.xs,
   },
   emptyCtaText: {
-    fontFamily: "PlayfairDisplay_700Bold",
     fontSize: 16,
     fontWeight: "700",
   },
   list: {
     flexDirection: "column",
   },
+  swipeContainer: {
+    marginBottom: 12,
+    borderRadius: Radius.md,
+  },
+  unsavedBg: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: Radius.md,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "center",
+    paddingBottom: 24,
+    gap: 8,
+  },
+  unsavedText: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  swipeable: {
+    borderRadius: Radius.md,
+  },
+  wheelWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 3,
+  },
+  wheel: {
+    width: WHEEL_SIZE,
+    height: WHEEL_SIZE,
+  },
   entry: {
     padding: 14,
     borderWidth: 1,
-    borderRadius: 16,
-    marginBottom: 12,
+    borderRadius: Radius.md,
+  },
+  swipeAction: {
+    width: SWIPE_ACTION_WIDTH,
+  },
+  swipeActionLeft: {
+    alignItems: "flex-start",
+  },
+  swipeActionRight: {
+    alignItems: "flex-end",
+  },
+  swipeActionSurface: {
+    position: "absolute",
+    top: SWIPE_ACTION_VERTICAL_INSET,
+    bottom: SWIPE_ACTION_VERTICAL_INSET,
+    borderRadius: Radius.md,
+    overflow: "hidden",
+  },
+  swipeActionSurfaceLeft: {
+    left: 0,
+  },
+  swipeActionSurfaceRight: {
+    right: 0,
+  },
+  swipeActionContent: {
+    flex: 1,
+    width: SWIPE_ACTION_SURFACE_WIDTH,
+  },
+  swipeActionPress: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  swipeActionText: {
+    color: "#FFFFFF",
+    fontSize: 11.5,
+    fontWeight: "700",
   },
   entryTop: {
     flexDirection: "row",
@@ -450,32 +741,35 @@ const styles = StyleSheet.create({
   },
   entryActions: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 6,
   },
   editButton: {
-    width: 32,
-    height: 30,
-    borderWidth: 1,
-    borderRadius: 5,
+    width: 44,
+    height: 44,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.full,
     alignItems: "center",
     justifyContent: "center",
   },
   openButton: {
-    minHeight: 30,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderRadius: 5,
+    height: 44,
+    paddingHorizontal: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.full,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 2,
   },
   openText: {
-    fontSize: 11,
+    fontSize: 12,
     ...uiBold,
   },
   sloka: {
     fontSize: 18,
     lineHeight: 28,
-    marginTop: 4,
+    marginTop: 2,
     marginBottom: 8,
   },
   meaning: {
@@ -484,83 +778,21 @@ const styles = StyleSheet.create({
   },
   note: {
     marginTop: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingLeft: 12,
     borderLeftWidth: 2,
   },
   noteLabel: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    marginBottom: 2,
+    marginBottom: 3,
   },
   noteLabelText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
-    textTransform: "uppercase",
   },
   noteText: {
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 26,
-  },
-  glassSheet: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    borderColor: "rgba(255,255,255,0.9)",
-    shadowColor: "#46371E",
-    shadowOffset: { width: 0, height: -18 },
-    shadowOpacity: 0.16,
-    shadowRadius: 44,
-    elevation: 16,
-  },
-  sheetTop: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    marginBottom: 12,
-    gap: 10,
-  },
-  sheetTitle: {
-    fontSize: 21,
-    fontWeight: "700",
-    marginTop: 2,
-  },
-  doneButton: {
-    minHeight: 30,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  input: {
-    minHeight: 116,
-    maxHeight: 220,
-    borderWidth: 1,
-    padding: 12,
-    fontFamily: "Literata_400Regular",
-    fontSize: 14,
-    lineHeight: 22,
-    textAlignVertical: "top",
-  },
-  saveButton: {
-    marginTop: 12,
-    minHeight: 44,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
+    fontSize: 14.5,
+    lineHeight: 24,
   },
 });

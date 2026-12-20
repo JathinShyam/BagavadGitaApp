@@ -1,19 +1,26 @@
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Text } from "react-native-paper";
+import { Image, ScrollView, StatusBar, StyleSheet, View } from "react-native";
+import { Text } from "@/components/ui/AppText";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 
-import { ScreenShell, SCREEN_BOTTOM_PADDING } from "@/components/layout/ScreenShell";
-import { useAppTheme } from "@/hooks/useAppTheme";
+import {
+  ScreenShell,
+  TAB_SCREEN_BOTTOM_PADDING,
+} from "@/components/layout/ScreenShell";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useContentLanguage } from "@/context/language-context";
 import { useTranslation } from "@/hooks/useTranslation";
 import { CATEGORIES, getCategoryName } from "@/data/explore-categories";
+import {
+  TOPIC_BACKGROUNDS,
+  TOPIC_BG_FALLBACK,
+  TOPIC_ICONS,
+} from "@/constants/topic-icons";
 import { getVerseById } from "@/data/verses/verse-catalog";
 import { getVerseMeaning } from "@/lib/verse-content";
-import { getDisplayFont } from "@/lib/display-font";
-import { getReadingFont } from "@/lib/reading-font";
-import { glassRuleHairline, glassRuleStrong } from "@/theme/design-tokens";
+import { Type } from "@/theme/design-tokens";
 import { haptics } from "@/lib/haptics";
-import { tracking } from "@/lib/i18n";
 import { ROUTES } from "@/constants/routes";
 import { getRouteParam } from "@/lib/route-params";
 
@@ -23,192 +30,251 @@ import { getRouteParam } from "@/lib/route-params";
  */
 export default function ExploreCategoryScreen() {
   const { categoryId } = useLocalSearchParams<{ categoryId: string }>();
-  const { colors, isGlass } = useAppTheme();
-  const { language, uiLanguage } = useContentLanguage();
+  const { language } = useContentLanguage();
   const { t } = useTranslation();
   const router = useRouter();
   const category = CATEGORIES.find((item) => item.id === getRouteParam(categoryId));
 
   if (!category) {
     return (
-      <ScreenShell>
+      <ScreenShell showTopBar={false}>
         <View style={styles.notFound}>
-          <Text style={{ color: colors.text }}>{t("explore.notFound")}</Text>
+          <Text style={[styles.notFoundText, { color: "#FFF8E7" }]}>
+            {t("explore.notFound")}
+          </Text>
         </View>
       </ScreenShell>
     );
   }
 
+  const topicBg = TOPIC_BACKGROUNDS[category.id] ?? TOPIC_BG_FALLBACK;
+  const topicIcon = TOPIC_ICONS[category.id];
+
   return (
-    <ScreenShell>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
-      >
-        <Pressable
-          onPress={() => {
-            haptics.light();
-            router.back();
-          }}
-          style={[
-            styles.back,
-            {
-              borderColor: isGlass
-                ? glassRuleStrong
-                : colors.outline + "55",
-            },
-          ]}
-          accessibilityRole="button"
-          hitSlop={8}
-        >
-          <Text style={[styles.backText, { color: colors.text }]}>
-            ← {t("common.back")}
-          </Text>
-        </Pressable>
-
-        <Text
-          style={[
-            styles.eyebrow,
-            {
-              color: colors.brandText,
-              letterSpacing: tracking(uiLanguage, 1),
-              textTransform: uiLanguage === "en" ? "uppercase" : "none",
-            },
-          ]}
-        >
-          {t("explore.concordanceEyebrow")}
-        </Text>
-        <Text
-          style={[
-            styles.title,
-            { color: colors.text, fontFamily: getDisplayFont(language, "bold") },
-          ]}
-        >
-          {getCategoryName(category, language)}
-        </Text>
-        <Text style={[styles.sub, { color: colors.textMuted }]}>
-          {t("common.versesN", { count: category.verses.length })}
-        </Text>
-
-        <View style={styles.list}>
-          {category.verses.map((verseId) => {
-            const verse = getVerseById(verseId);
-            const meaning = verse ? getVerseMeaning(verse, language) : "";
-            return (
-              <Pressable
-                key={verseId}
-                onPress={() => {
-                  haptics.light();
-                  router.push(ROUTES.verse(verseId));
-                }}
-                style={[
-                  styles.row,
-                  {
-                    borderBottomColor: isGlass
-                      ? glassRuleHairline
-                      : colors.outline + "47",
-                  },
-                ]}
-                accessibilityRole="button"
-              >
-                <View style={styles.rowTop}>
-                  <Text
-                    style={[
-                      styles.ref,
-                      {
-                        color: colors.brandText,
-                        fontFamily: getDisplayFont(uiLanguage, "bold"),
-                      },
-                    ]}
-                  >
-                    {t("common.chapterVerseN", {
-                      chapter: verse?.chapter ?? verseId.split("-")[0],
-                      verse: verse?.verse_number ?? verseId.split("-").slice(1).join("-"),
-                    })}
-                  </Text>
-                  <Text style={[styles.open, { color: colors.brandText }]}>
-                    {t("chapter.openVerse")}
-                  </Text>
-                </View>
-                <Text
-                  numberOfLines={3}
-                  style={[
-                    styles.meaning,
-                    { color: colors.text, fontFamily: getReadingFont(language) },
-                  ]}
-                >
-                  {meaning}
-                </Text>
-              </Pressable>
-            );
-          })}
+    <ScreenShell showTopBar={false}>
+      <StatusBar barStyle="light-content" />
+      <View style={styles.root}>
+        <View pointerEvents="none" style={styles.backdrop}>
+          <Image
+            source={topicBg}
+            style={styles.backdropImage}
+            resizeMode="cover"
+            accessible={false}
+          />
+          <LinearGradient
+            colors={[
+              `${category.gradient[0]}B8`,
+              `${category.gradient[1]}F2`,
+            ]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <LinearGradient
+            colors={[
+              "rgba(0,0,0,0.06)",
+              "rgba(0,0,0,0.24)",
+              "rgba(0,0,0,0.44)",
+            ]}
+            locations={[0, 0.5, 1]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
         </View>
-      </ScrollView>
+
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
+          <PressableScale
+            onPress={() => {
+              haptics.light();
+              if (router.canDismiss()) router.back();
+              else router.replace(ROUTES.explore);
+            }}
+            pressedScale={0.92}
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.back")}
+          >
+            <Ionicons
+              name="arrow-back"
+              size={20}
+              color="#FFFFFF"
+              accessible={false}
+            />
+          </PressableScale>
+
+          <View style={styles.header}>
+            {topicIcon ? (
+              <Image
+                source={topicIcon}
+                style={styles.headerIcon}
+                resizeMode="contain"
+                accessible={false}
+              />
+            ) : (
+              <Ionicons
+                name={category.icon as keyof typeof Ionicons.glyphMap}
+                size={54}
+                color="#FFFFFF"
+                accessible={false}
+              />
+            )}
+            <View style={styles.headerCopy}>
+              <Text accessibilityRole="header" style={styles.title}>
+                {getCategoryName(category, language)}
+              </Text>
+              <Text style={styles.count}>
+                {t("common.versesN", { count: category.verses.length })}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.list}>
+            {category.verses.map((verseId) => {
+              const verse = getVerseById(verseId);
+              const meaning = verse ? getVerseMeaning(verse, language) : "";
+              const ref = t("common.chapterVerseN", {
+                chapter: verse?.chapter ?? verseId.split("-")[0],
+                verse: verse?.verse_number ?? verseId.split("-").slice(1).join("-"),
+              });
+              return (
+                <PressableScale
+                  key={verseId}
+                  onPress={() => {
+                    haptics.light();
+                    router.push(ROUTES.verse(verseId));
+                  }}
+                  style={styles.row}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${ref}: ${meaning}`}
+                >
+                  <View style={styles.rowTop}>
+                    <Text style={styles.ref}>{ref}</Text>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={16}
+                      color="#F6DC96"
+                      accessible={false}
+                    />
+                  </View>
+                  <Text numberOfLines={3} style={styles.meaning}>
+                    {meaning}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+        </ScrollView>
+      </View>
     </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  backdrop: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  },
+  backdropImage: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: "100%",
+    height: "100%",
+  },
   scroll: {
     paddingHorizontal: 22,
-    paddingTop: 8,
-    paddingBottom: SCREEN_BOTTOM_PADDING,
+    paddingTop: 10,
+    paddingBottom: TAB_SCREEN_BOTTOM_PADDING,
   },
-  notFound: {
-    padding: 24,
-  },
-  back: {
-    alignSelf: "flex-start",
-    minHeight: 32,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderRadius: 5,
+  backButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center",
     justifyContent: "center",
-    marginBottom: 12,
+    backgroundColor: "rgba(20, 18, 16, 0.34)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255, 255, 255, 0.36)",
+    marginBottom: 18,
   },
-  backText: {
-    fontSize: 11,
-    fontWeight: "600",
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    marginBottom: 18,
   },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: "700",
+  headerIcon: {
+    width: 62,
+    height: 62,
+    tintColor: "#FFFFFF",
+    opacity: 0.96,
+  },
+  headerCopy: {
+    flex: 1,
   },
   title: {
-    fontSize: 26,
+    color: "#FFFFFF",
+    fontSize: 30,
+    lineHeight: 36,
     fontWeight: "700",
+    textShadowColor: "rgba(0,0,0,0.25)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  count: {
+    color: "rgba(255,255,255,0.80)",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
     marginTop: 2,
   },
-  sub: {
-    fontSize: 13,
-    marginTop: 4,
-    marginBottom: 14,
+  notFound: {
+    flex: 1,
+    padding: 24,
+    backgroundColor: "#2B1414",
+  },
+  notFoundText: {
+    ...Type.body,
   },
   list: {
     flexDirection: "column",
   },
   row: {
-    paddingVertical: 12,
-    paddingHorizontal: 4,
+    paddingVertical: 15,
+    paddingHorizontal: 2,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(255,255,255,0.20)",
   },
   rowTop: {
     flexDirection: "row",
-    alignItems: "baseline",
+    alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
   ref: {
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  open: {
-    fontSize: 13.3,
+    ...Type.label,
+    fontSize: 15,
+    color: "#F6DC96",
     fontWeight: "700",
   },
   meaning: {
+    ...Type.readingSm,
+    color: "rgba(255,250,240,0.94)",
     marginTop: 4,
-    fontSize: 14.5,
-    lineHeight: 23,
+    textShadowColor: "rgba(0,0,0,0.16)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
 });

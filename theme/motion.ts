@@ -16,6 +16,12 @@ export const Duration = {
   ambient: 1200, // shimmer / breathing loop
 } as const;
 
+/** Press feedback: near-imperceptible, fires on every tap. */
+export const Press = {
+  scale: 0.97,
+  durationMs: 120,
+} as const;
+
 export const Ease = {
   standard: Easing.bezier(0.23, 1, 0.32, 1), // entering — strong ease-out
   emphasized: Easing.bezier(0.16, 1, 0.3, 1), // hero entrances
@@ -39,6 +45,7 @@ export const Spring = {
 
 export default {
   Duration,
+  Press,
   Ease,
   Spring,
 };

@@ -18,30 +18,22 @@ import { AppState, AppStateStatus, Platform, StatusBar } from "react-native";
 import "react-native-reanimated";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-
-import {
-  useFonts as usePlayfair,
-  PlayfairDisplay_400Regular,
-  PlayfairDisplay_400Regular_Italic,
-  PlayfairDisplay_600SemiBold,
-  PlayfairDisplay_700Bold,
-} from "@expo-google-fonts/playfair-display";
 import {
   useFonts as useLiterata,
   Literata_400Regular,
   Literata_400Regular_Italic,
   Literata_500Medium,
   Literata_600SemiBold,
+  Literata_700Bold,
 } from "@expo-google-fonts/literata";
+
 import { ThemeProvider as AppThemeProvider, useTheme as useAppThemeMode } from "@/context/theme-context";
 import { LanguageProvider } from "@/context/language-context";
 import { ToastProvider } from "@/components/ui/Toast";
 import { LaunchIntro } from "@/components/ui/LaunchIntro";
 import { ReadingProgressProvider } from "@/hooks/useReadingProgress";
 import { AudioQueueProvider } from "@/context/audio-queue-context";
-import { BottomDock } from "@/components/navigation/BottomDock";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
-import { HomeBackButton } from "@/components/ui/HomeBackButton";
 import { getVerseForDate } from "@/lib/daily-verse";
 import { scheduleNextDailyVerseNotification } from "@/lib/daily-verse-notifications";
 import { shouldLoadExpoNotifications } from "@/lib/notification-availability";
@@ -74,19 +66,14 @@ function NavigationThemeProvider({ children }: { children: ReactNode }) {
 }
 
 export default function RootLayout() {
-  const [playfairLoaded] = usePlayfair({
-    PlayfairDisplay_400Regular,
-    PlayfairDisplay_400Regular_Italic,
-    PlayfairDisplay_600SemiBold,
-    PlayfairDisplay_700Bold,
-  });
-  // Literata is the screen-reading serif for English scripture and prose.
-  // Bundled locally (no runtime CDN) so the app stays fully offline.
+  // Literata is the single app typeface; Indic scripts fall back to the
+  // platform serif in AppText so conjuncts and matras shape correctly.
   const [literataLoaded] = useLiterata({
     Literata_400Regular,
     Literata_400Regular_Italic,
     Literata_500Medium,
     Literata_600SemiBold,
+    Literata_700Bold,
   });
   const [isOnboardingComplete, setIsOnboardingComplete] = useState<boolean | null>(null);
   // Reduce Motion also silences haptics — the system setting means "no
@@ -137,7 +124,7 @@ export default function RootLayout() {
     };
   }, []);
 
-  const loaded = playfairLoaded && literataLoaded;
+  const loaded = literataLoaded;
   const pendingNavigationPathRef = useRef<string | null>(null);
 
   const isNavigationReady = loaded && isOnboardingComplete !== null && introChecked;
@@ -332,20 +319,13 @@ export default function RootLayout() {
               <NavigationThemeProvider>
                 <ToastProvider>
                   <Stack
-                  screenOptions={({ navigation }) => ({
+                  screenOptions={{
                     headerShown: false,
                     animation: "slide_from_right",
                     animationDuration: 250,
                     gestureEnabled: true,
                     gestureDirection: "horizontal",
-                    // iOS otherwise labels the back button with the previous
-                    // route's name — "(main)" for anything opened from a tab.
-                    headerBackButtonDisplayMode: "minimal",
-                    // A shared link or cold deep link has nothing to go back to.
-                    headerLeft: navigation.canGoBack()
-                      ? undefined
-                      : () => <HomeBackButton />,
-                  })}
+                  }}
                 >
                   <Stack.Screen name="(main)" options={{ headerShown: false }} />
                   <Stack.Screen
@@ -366,7 +346,6 @@ export default function RootLayout() {
                   />
                   <Stack.Screen name="+not-found" />
                   </Stack>
-                  <BottomDock />
                   {showLaunchIntro && (
                     <LaunchIntro onFinish={handleLaunchIntroFinish} />
                   )}

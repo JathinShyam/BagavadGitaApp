@@ -53,8 +53,8 @@ export const verseScreenStyles = StyleSheet.create({
   saveButton: {
     padding: 8,
   },
-  // Font family is applied at the render site: Literata Italic for the Latin
-  // sloka, platform serif for Telugu/Hindi/Tamil (BUG-026).
+  // The app uses the platform system font; English sloka renders italic,
+  // Indic scripts stay upright for proper conjunct shaping (BUG-026).
   teluguSlokaText: {
     ...Type.sloka,
     marginBottom: 12,

@@ -4,10 +4,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { STORAGE_KEYS } from "@/constants/storage-keys";
 
-export type ThemeMode = "light" | "dark" | "system" | "glass";
-export type ResolvedTheme = "light" | "dark" | "glass";
+export type ThemeMode = "light" | "dark" | "system";
+export type ResolvedTheme = "light" | "dark";
 
-const VALID_THEMES: ThemeMode[] = ["light", "dark", "system", "glass"];
+const VALID_THEMES: ThemeMode[] = ["light", "dark", "system"];
 
 export function isThemeMode(value: string | null | undefined): value is ThemeMode {
   return !!value && (VALID_THEMES as string[]).includes(value);
@@ -15,7 +15,7 @@ export function isThemeMode(value: string | null | undefined): value is ThemeMod
 
 interface ThemeContextType {
   theme: ThemeMode;
-  /** Concrete theme used for colours (system resolved, glass preserved). */
+  /** Concrete theme used for colours (system resolved to light/dark). */
   resolvedTheme: ResolvedTheme;
   /** Solid surfaces instead of blur (manual override or system setting). */
   reduceTransparency: boolean;
@@ -39,7 +39,7 @@ interface ThemeProviderProps {
 }
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
-  // New installs follow the OS. Existing light/dark preferences are preserved.
+  // New installs follow the OS. Existing light/dark/legacy glass preferences are preserved.
   const [theme, setThemeState] = useState<ThemeMode>("system");
   const [reduceTransparency, setReduceTransparencyState] = useState(false);
   const systemScheme = useColorScheme();
@@ -51,7 +51,11 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
     const loadTheme = async () => {
       try {
         const savedTheme = await AsyncStorage.getItem(STORAGE_KEYS.THEME);
-        if (isThemeMode(savedTheme)) {
+        if (savedTheme === "glass") {
+          // The glass theme is now the light theme.
+          setThemeState("light");
+          AsyncStorage.setItem(STORAGE_KEYS.THEME, "light").catch(() => {});
+        } else if (isThemeMode(savedTheme)) {
           setThemeState(savedTheme);
         }
       } catch (error) {

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { View, StyleSheet, Dimensions, Pressable, Modal } from "react-native";
-import { Text } from "react-native-paper";
+import { View, StyleSheet, Dimensions, Modal } from "react-native";
+import { Text } from "@/components/ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
   useSharedValue,
@@ -15,10 +15,9 @@ import Animated, {
 import { haptics } from "@/lib/haptics";
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { Type } from "@/theme/design-tokens";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { Radius, Scrim, Type } from "@/theme/design-tokens";
 import { useTranslation } from "@/hooks/useTranslation";
-import { useContentLanguage } from "@/context/language-context";
-import { getDisplayFont } from "@/lib/display-font";
 import { Duration, Spring } from "@/theme/motion";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -134,8 +133,6 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
   const { colors } = useAppTheme();
   const reducedMotion = useReducedMotion();
   const { t } = useTranslation();
-  const { uiLanguage } = useContentLanguage();
-  const displayFont = getDisplayFont(uiLanguage);
   const [rendered, setRendered] = useState(visible);
   const backdropOpacity = useSharedValue(0);
   const contentScale = useSharedValue(0.5);
@@ -152,8 +149,6 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
     colors.primarySoft,
     colors.brandText,
     colors.success,
-    "#C9A227",
-    "#8C6D1F",
   ];
 
   useEffect(() => {
@@ -228,7 +223,7 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
       <Animated.View
         style={[
           styles.backdrop,
-          { backgroundColor: "rgba(0, 0, 0, 0.7)" },
+          { backgroundColor: Scrim.strong },
           backdropStyle,
         ]}
       />
@@ -252,7 +247,7 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
         <Text
           style={[
             styles.title,
-            { color: colors.brandText, fontFamily: displayFont },
+            { color: colors.brandText, fontWeight: "700" },
           ]}
         >
           {t("celebration.title")}
@@ -265,7 +260,7 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
         <Text
           style={[
             styles.chapterText,
-            { color: colors.text, fontFamily: displayFont },
+            { color: colors.text, fontWeight: "700" },
           ]}
         >
           {t("common.chapterN", { chapter: chapterNumber })}
@@ -275,14 +270,15 @@ const CelebrationModal: React.FC<CelebrationModalProps> = ({
           {t("celebration.message")}
         </Text>
 
-        <Pressable
+        <PressableScale
           onPress={onClose}
           style={[styles.button, { backgroundColor: colors.brandText }]}
+          accessibilityRole="button"
         >
           <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
             {t("celebration.continue")}
           </Text>
-        </Pressable>
+        </PressableScale>
       </Animated.View>
       </View>
     </Modal>
@@ -336,9 +332,12 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   button: {
+    minHeight: 48,
     paddingHorizontal: 32,
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 12,
+    borderRadius: Radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
   },
   buttonText: {
     ...Type.body,

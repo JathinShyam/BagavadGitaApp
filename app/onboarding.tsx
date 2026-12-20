@@ -2,16 +2,15 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   View,
   StyleSheet,
-  Dimensions,
   FlatList,
   Image,
-  Pressable,
   Alert,
   Linking,
   NativeSyntheticEvent,
   NativeScrollEvent,
+  useWindowDimensions,
 } from "react-native";
-import { Text } from "react-native-paper";
+import { Text } from "@/components/ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -19,7 +18,6 @@ import { router } from "expo-router";
 import Animated, {
   type SharedValue,
   FadeIn,
-  FadeInDown,
   useSharedValue,
   useAnimatedStyle,
   interpolate,
@@ -28,23 +26,23 @@ import Animated, {
 
 import { haptics } from "@/lib/haptics";
 import { SelectableChip } from "@/components/ui/SelectableChip";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { GlassGradientBackdrop } from "@/components/ui/GlassGradientBackdrop";
 import { useAppTheme } from "@/hooks/useAppTheme";
-import { uiBold } from "@/theme/design-tokens";
+import { Radius, Type } from "@/theme/design-tokens";
 import { ROUTES } from "@/constants/routes";
 import { STORAGE_KEYS } from "@/constants/storage-keys";
 import { CONTENT_LANGUAGES, getAppTitle } from "@/constants/languages";
 import { useContentLanguage } from "@/context/language-context";
 import { useReadingProgress } from "@/hooks/useReadingProgress";
 import { useTranslation } from "@/hooks/useTranslation";
-import { getLanguageLabel, INTL_LOCALES, tracking, type Translator } from "@/lib/i18n";
-import { getDisplayFont } from "@/lib/display-font";
+import { getLanguageLabel, INTL_LOCALES, type Translator } from "@/lib/i18n";
 import {
   requestNotificationPermissions,
   scheduleNextDailyVerseNotification,
   setStoredPreferences,
 } from "@/lib/daily-verse-notifications";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const ORNAMENT = require("../assets/images/ornament-lotus-divider.png");
 
 const REMINDER_TIMES = ["07:00", "08:00", "09:00"] as const;
@@ -53,25 +51,27 @@ function PaginationDot({
   index,
   scrollX,
   color,
+  width,
 }: {
   index: number;
   scrollX: SharedValue<number>;
   color: string;
+  width: number;
 }) {
   const dotAnimatedStyle = useAnimatedStyle(() => {
     const inputRange = [
-      (index - 1) * SCREEN_WIDTH,
-      index * SCREEN_WIDTH,
-      (index + 1) * SCREEN_WIDTH,
+      (index - 1) * width,
+      index * width,
+      (index + 1) * width,
     ];
     const scaleX = interpolate(
-      scrollX.value,
+      scrollX.get(),
       inputRange,
       [1, 3, 1],
       Extrapolation.CLAMP
     );
     const opacity = interpolate(
-      scrollX.value,
+      scrollX.get(),
       inputRange,
       [0.35, 1, 0.35],
       Extrapolation.CLAMP
@@ -152,6 +152,7 @@ export default function OnboardingScreen() {
   const { dailyGoal, setDailyGoal } = useReadingProgress();
   const slides = useMemo(() => getSlides(t), [t]);
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
   const [currentIndex, setCurrentIndex] = useState(0);
   // Horizontal lists don't stretch items to full height on web; size slides
   // from the list's measured height so content stays vertically centred.
@@ -162,8 +163,8 @@ export default function OnboardingScreen() {
   const scrollX = useSharedValue(0);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollX.value = event.nativeEvent.contentOffset.x;
-    const index = Math.round(event.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+    scrollX.set(event.nativeEvent.contentOffset.x);
+    const index = Math.round(event.nativeEvent.contentOffset.x / screenWidth);
     if (index !== currentIndex) {
       setCurrentIndex(index);
     }
@@ -171,9 +172,10 @@ export default function OnboardingScreen() {
 
   const goToNextSlide = () => {
     if (currentIndex >= slides.length - 1) return;
+    haptics.selection();
     const nextIndex = currentIndex + 1;
     flatListRef.current?.scrollToOffset({
-      offset: nextIndex * SCREEN_WIDTH,
+      offset: nextIndex * screenWidth,
       animated: true,
     });
     setCurrentIndex(nextIndex);
@@ -238,14 +240,14 @@ export default function OnboardingScreen() {
     const isLanguageSlide = item.kind === "language";
 
     return (
-      <View style={[styles.slide, { width: SCREEN_WIDTH, height: listHeight }]}>
+      <View style={[styles.slide, { width: screenWidth, height: listHeight }]}>
         {isLanguageSlide ? (
           <View style={styles.languageHeader}>
             <Image source={ORNAMENT} style={styles.languageOrnament} resizeMode="contain" />
             <Text
               style={[
                 styles.languageTitle,
-                { color: colors.brandText, fontFamily: getDisplayFont(uiLanguage) },
+                { color: colors.brandText, fontWeight: "700" },
               ]}
             >
               {getAppTitle(uiLanguage)}
@@ -258,10 +260,18 @@ export default function OnboardingScreen() {
           <View
             style={[
               styles.iconContainer,
-              { backgroundColor: colors.primary + "14" },
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.outline + "47",
+              },
             ]}
           >
-            <Ionicons name={item.icon} size={40} color={colors.brandText} />
+            <Ionicons
+              name={item.icon}
+              size={36}
+              color={colors.brandText}
+              accessible={false}
+            />
           </View>
         )}
 
@@ -271,17 +281,12 @@ export default function OnboardingScreen() {
               <Text
                 style={[
                   styles.title,
-                  { color: colors.textMuted, letterSpacing: tracking(language, 0.8) },
+                  { color: colors.text, fontWeight: "700" },
                 ]}
               >
                 {item.title}
               </Text>
-              <Text
-                style={[
-                  styles.subtitle,
-                  { color: colors.brandText, fontFamily: getDisplayFont(uiLanguage) },
-                ]}
-              >
+              <Text style={[styles.subtitle, { color: colors.brandText }]}>
                 {item.subtitle}
               </Text>
               <Text style={[styles.description, { color: colors.textMuted }]}>
@@ -394,6 +399,7 @@ export default function OnboardingScreen() {
           index={index}
           scrollX={scrollX}
           color={colors.brandText}
+          width={screenWidth}
         />
       ))}
     </View>
@@ -403,15 +409,20 @@ export default function OnboardingScreen() {
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
     >
+      <GlassGradientBackdrop />
       <Animated.View
-        entering={FadeIn.delay(600)}
+        entering={FadeIn.duration(220)}
         style={[styles.skipContainer, { top: Math.max(insets.top, 12) + 8 }]}
       >
-        <Pressable onPressIn={haptics.light} onPress={skipOnboarding} style={styles.skipButton}>
+        <PressableScale
+          onPress={skipOnboarding}
+          style={styles.skipButton}
+          accessibilityRole="button"
+        >
           <Text style={[styles.skipText, { color: colors.textMuted }]}>
             {t("onboarding.skip")}
           </Text>
-        </Pressable>
+        </PressableScale>
       </Animated.View>
 
       <FlatList
@@ -422,8 +433,8 @@ export default function OnboardingScreen() {
         horizontal
         pagingEnabled
         getItemLayout={(_, index) => ({
-          length: SCREEN_WIDTH,
-          offset: SCREEN_WIDTH * index,
+          length: screenWidth,
+          offset: screenWidth * index,
           index,
         })}
         showsHorizontalScrollIndicator={false}
@@ -433,19 +444,23 @@ export default function OnboardingScreen() {
         onLayout={(e) => setListHeight(e.nativeEvent.layout.height)}
       />
 
-      <Animated.View
-        entering={FadeInDown.delay(500).springify()}
-        style={styles.bottomSection}
-      >
+      <Animated.View entering={FadeIn.duration(220)} style={styles.bottomSection}>
         {renderPagination()}
 
         {isReminderSlide ? (
           <View style={styles.reminderActions}>
-            <Pressable
-              onPressIn={haptics.light}
+            <PressableScale
               onPress={enableReminderAndFinish}
               disabled={enablingReminder}
-              style={[styles.actionButton, { backgroundColor: colors.brandText }]}
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: colors.brandText,
+                  opacity: enablingReminder ? 0.6 : 1,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: enablingReminder }}
             >
               <Text style={[styles.actionButtonText, { color: colors.onPrimary }]}>
                 {enablingReminder
@@ -457,19 +472,24 @@ export default function OnboardingScreen() {
                 size={18}
                 color={colors.onPrimary}
                 style={{ marginLeft: 8 }}
+                accessible={false}
               />
-            </Pressable>
-            <Pressable onPressIn={haptics.light} onPress={skipReminderAndFinish} style={styles.secondaryAction}>
+            </PressableScale>
+            <PressableScale
+              onPress={skipReminderAndFinish}
+              style={styles.secondaryAction}
+              accessibilityRole="button"
+            >
               <Text style={[styles.secondaryActionText, { color: colors.textMuted }]}>
                 {t("onboarding.notNow")}
               </Text>
-            </Pressable>
+            </PressableScale>
           </View>
         ) : (
-          <Pressable
-            onPressIn={haptics.light}
+          <PressableScale
             onPress={goToNextSlide}
             style={[styles.actionButton, { backgroundColor: colors.brandText }]}
+            accessibilityRole="button"
           >
             <Text style={[styles.actionButtonText, { color: colors.onPrimary }]}>
               {t("onboarding.next")}
@@ -479,8 +499,9 @@ export default function OnboardingScreen() {
               size={18}
               color={colors.onPrimary}
               style={{ marginLeft: 8 }}
+              accessible={false}
             />
-          </Pressable>
+          </PressableScale>
         )}
       </Animated.View>
     </SafeAreaView>
@@ -497,11 +518,15 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   skipButton: {
-    padding: 10,
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    justifyContent: "center",
   },
   skipText: {
     fontSize: 15,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   slide: {
     flex: 1,
@@ -510,30 +535,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 36,
   },
   iconContainer: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: StyleSheet.hairlineWidth,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 36,
+    marginBottom: 30,
   },
   textContainer: {
     width: "100%",
     alignItems: "center",
   },
   title: {
-    fontSize: 14,
-    fontWeight: "500",
-    marginBottom: 6,
+    ...Type.title,
+    fontSize: 28,
+    lineHeight: 34,
+    marginBottom: 4,
     textAlign: "center",
   },
   subtitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 28,
+    ...Type.label,
+    fontSize: 15,
     marginBottom: 14,
     textAlign: "center",
   },
   description: {
+    ...Type.body,
     fontSize: 15,
     lineHeight: 24,
     textAlign: "center",
@@ -549,7 +577,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   languageTitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontWeight: "700",
     fontSize: 27,
     marginBottom: 6,
     textAlign: "center",
@@ -573,9 +601,9 @@ const styles = StyleSheet.create({
   },
   languageChip: {
     width: "100%",
-    minHeight: 44,
-    borderRadius: 5,
-    borderWidth: 1,
+    minHeight: 46,
+    borderRadius: Radius.sm,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -587,8 +615,8 @@ const styles = StyleSheet.create({
     marginTop: 28,
   },
   goalLabel: {
+    ...Type.caption,
     fontSize: 12,
-    fontWeight: "700",
     textAlign: "center",
     marginTop: 18,
   },
@@ -599,14 +627,17 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   timeChip: {
+    minHeight: 44,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: Radius.full,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
   },
   timeChipText: {
+    ...Type.label,
     fontSize: 14,
-    ...uiBold,
   },
   bottomSection: {
     paddingHorizontal: 32,
@@ -632,15 +663,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     minHeight: 48,
-    borderRadius: 10,
+    borderRadius: Radius.sm,
   },
   actionButtonText: {
-    fontFamily: "PlayfairDisplay_700Bold",
     fontSize: 16,
     fontWeight: "700",
   },
   secondaryAction: {
     alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
     paddingVertical: 8,
   },
   secondaryActionText: {

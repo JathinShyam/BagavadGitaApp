@@ -1,43 +1,43 @@
-import { useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
-import { Text } from "react-native-paper";
+import { useCallback, useState } from "react";
+import { Image, StyleSheet, View } from "react-native";
+import { Text } from "@/components/ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { useContentLanguage } from "@/context/language-context";
 import { useTranslation } from "@/hooks/useTranslation";
-import { useAudioQueue } from "@/context/audio-queue-context";
-import { tracking } from "@/lib/i18n";
-import { getDisplayFont } from "@/lib/display-font";
-import { getScriptureFont } from "@/lib/scripture-font";
-import { getReadingFont } from "@/lib/reading-font";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { VerseAudioPlayer } from "@/components/verse/VerseAudioPlayer";
+import { haptics } from "@/lib/haptics";
 import { normalizeProse } from "@/lib/prose";
-import { getVerseTag } from "@/lib/verse-tags";
-import { getChapterTitle } from "@/lib/chapter-content";
+import { splitFirstGrapheme } from "@/lib/grapheme";
 import {
   getVerseCommentary,
   getVerseMeaning,
   getVerseSloka,
   getVerseWordMeanings,
 } from "@/lib/verse-content";
-import { glassRuleHairline, uiBold } from "@/theme/design-tokens";
+import {
+  GlassTokens,
+  glassRuleHairline,
+} from "@/theme/design-tokens";
 import type { Verse } from "@/types";
 
 const LOTUS = require("../../assets/images/lotus-simple.png");
 const FILIGREE = require("../../assets/images/filigree-swirl.png");
-
-function formatClock(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-}
+const VERSE_PARCHMENT = require("../../assets/images/verse-parchment.png");
+const CORNER_MANDALA = require("../../assets/images/verse-corner-mandala.png");
 
 type Props = {
   verse: Verse;
-  saved?: boolean;
   /** Continuous vertical reader: each folio is its own card/separator. */
   vertical?: boolean;
   defaultCommentaryOpen?: boolean;
+  /** Double-tap on the verse/sloka header toggles saved state. */
+  onToggleSave?: () => void;
 };
 
 /**
@@ -47,21 +47,13 @@ type Props = {
  */
 export function VerseFolioBody({
   verse,
-  saved = false,
   vertical = false,
   defaultCommentaryOpen = true,
+  onToggleSave,
 }: Props) {
-  const { colors, isGlass } = useAppTheme();
-  const { language, uiLanguage } = useContentLanguage();
+  const { colors, isGlass, isDark } = useAppTheme();
+  const { language } = useContentLanguage();
   const { t } = useTranslation();
-  const {
-    currentVerseId,
-    playing,
-    progressMs,
-    durationMs,
-    playVerse,
-    toggle,
-  } = useAudioQueue();
   const [wordsOpen, setWordsOpen] = useState(false);
   const [commentaryOpen, setCommentaryOpen] = useState(defaultCommentaryOpen);
 
@@ -69,65 +61,114 @@ export function VerseFolioBody({
   const meaning = getVerseMeaning(verse, language);
   const commentary = normalizeProse(getVerseCommentary(verse, language));
   const words = getVerseWordMeanings(verse, language);
-  const tag = getVerseTag(verse.id) ?? getChapterTitle(verse.chapter, language);
-  const active = currentVerseId === verse.id;
-  const isPlaying = active && playing;
-  const progress =
-    active && durationMs > 0 ? Math.min(1, progressMs / durationMs) : 0;
-  const durationLabel =
-    active && durationMs > 0 ? formatClock(durationMs) : "0:26";
-  const first = meaning.slice(0, 1);
-  const rest = meaning.slice(1);
+  const { first, rest } = splitFirstGrapheme(meaning);
 
   const ruleColor = isGlass
     ? glassRuleHairline
     : colors.outline + "47";
+
+  const handleDoubleTap = useCallback(() => {
+    if (!onToggleSave) return;
+    haptics.medium();
+    onToggleSave();
+  }, [onToggleSave]);
+  const doubleTap = useTapGesture({
+    numberOfTaps: 2,
+    maxDelay: 320,
+    maxDuration: 280,
+    onActivate: () => {
+      "worklet";
+      scheduleOnRN(handleDoubleTap);
+    },
+  });
+
   return (
     <View
       style={[
         styles.body,
         vertical && styles.verticalBody,
-        vertical && !isGlass && { borderBottomColor: ruleColor },
         isGlass && styles.glassBody,
         isGlass && vertical && styles.glassVerticalBody,
+        isDark && styles.darkBody,
+        isDark && vertical && styles.darkVerticalBody,
+        { borderColor: isGlass ? GlassTokens.border : colors.cardBorder },
       ]}
     >
+      <View
+        style={[
+          styles.hero,
+          {
+            borderBottomColor: isGlass
+              ? "rgba(184, 134, 11, 0.20)"
+              : "rgba(230, 183, 74, 0.18)",
+          },
+        ]}
+      >
+      <Image
+        pointerEvents="none"
+        source={VERSE_PARCHMENT}
+        style={[styles.parchment, { opacity: isDark ? 0.16 : 0.96 }]}
+        resizeMode="cover"
+        accessible={false}
+      />
       {isGlass ? (
         <LinearGradient
           pointerEvents="none"
-          colors={[
-            "rgba(255,255,255,0.36)",
-            "rgba(255,255,255,0.03)",
-            "rgba(202,232,226,0.10)",
-          ]}
+          colors={GlassTokens.sheen}
           locations={[0, 0.55, 1]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
-      ) : null}
-      <View style={styles.kickerRow}>
-        <Text
-          style={[
-            styles.kicker,
-            {
-              color: colors.brandText,
-              letterSpacing: tracking(uiLanguage, 0.7),
-              textTransform: uiLanguage === "en" ? "uppercase" : "none",
-            },
+      ) : (
+        <LinearGradient
+          pointerEvents="none"
+          colors={[
+            "rgba(255,255,255,0.05)",
+            "rgba(255,255,255,0)",
+            "rgba(0,0,0,0.18)",
           ]}
-        >
-          {t("verse.kicker", {
-            chapter: verse.chapter,
-            verse: verse.verse_number,
-            tag,
-          })}
-        </Text>
-        {saved ? (
-          <Ionicons name="bookmark" size={14} color={colors.streakFlame} />
-        ) : null}
-      </View>
-
+          locations={[0, 0.5, 1]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      <Image
+        pointerEvents="none"
+        source={CORNER_MANDALA}
+        style={[
+          styles.corner,
+          styles.cornerTopLeft,
+          { opacity: isDark ? 0.32 : 0.62 },
+        ]}
+        resizeMode="contain"
+        accessible={false}
+      />
+      <Image
+        pointerEvents="none"
+        source={CORNER_MANDALA}
+        style={[
+          styles.corner,
+          styles.cornerTopRight,
+          { opacity: isDark ? 0.32 : 0.62 },
+        ]}
+        resizeMode="contain"
+        accessible={false}
+      />
+      <Image
+        pointerEvents="none"
+        source={CORNER_MANDALA}
+        style={[
+          styles.corner,
+          styles.cornerBottomRight,
+          { opacity: isDark ? 0.32 : 0.62 },
+        ]}
+        resizeMode="contain"
+        accessible={false}
+      />
+      <GestureDetector gesture={doubleTap}>
+        <View style={styles.verseTapArea}>
       <Image
         source={LOTUS}
         style={[styles.lotus, { tintColor: colors.primary }]}
@@ -138,7 +179,6 @@ export function VerseFolioBody({
           styles.sloka,
           {
             color: colors.text,
-            fontFamily: getScriptureFont(language),
             fontStyle: language === "en" ? "italic" : "normal",
             fontSize: language === "en" ? 22 : 21,
             lineHeight: language === "en" ? 36 : 35,
@@ -152,7 +192,7 @@ export function VerseFolioBody({
           styles.colophon,
           {
             color: colors.brandText,
-            fontFamily: getDisplayFont(language, "bold"),
+            fontWeight: "700",
           },
         ]}
       >
@@ -163,86 +203,72 @@ export function VerseFolioBody({
         style={[styles.filigree, { tintColor: colors.primary }]}
         resizeMode="contain"
       />
-
-      <View
-        style={[
-          styles.recitation,
-          {
-            backgroundColor: isGlass ? "transparent" : colors.surface,
-            borderTopColor: ruleColor,
-            borderBottomColor: ruleColor,
-          },
-        ]}
-      >
-        <Pressable
-          onPress={() => {
-            if (active) toggle();
-            else playVerse(verse.id);
-          }}
-          style={[styles.playRound, { backgroundColor: colors.brandText }]}
-          accessibilityRole="button"
-          accessibilityLabel={
-            isPlaying ? t("audio.pauseA11y") : t("audio.playA11y")
-          }
-        >
-          <Ionicons
-            name={isPlaying ? "pause" : "play"}
-            size={16}
-            color={colors.onPrimary}
-          />
-        </Pressable>
-        <View style={styles.recitationBody}>
-          <View style={styles.recitationTop}>
-            <Text style={[styles.recitationLabel, { color: colors.textMuted }]}>
-              {t("audio.sanskritRecitation")}
-            </Text>
-            <Text style={[styles.recitationLabel, { color: colors.textMuted }]}>
-              {durationLabel}
-            </Text>
-          </View>
-          <View style={[styles.audioTrack, { backgroundColor: ruleColor }]}>
-            <View
-              style={[
-                styles.audioFill,
-                { backgroundColor: colors.brandText, width: `${progress * 100}%` },
-              ]}
-            />
-          </View>
         </View>
+      </GestureDetector>
+
+      <VerseAudioPlayer verseId={verse.id} />
       </View>
 
       <Text
         style={[
           styles.meaning,
-          { color: colors.text, fontFamily: getReadingFont(language) },
+          {
+            color: colors.text,
+            lineHeight: language === "en" ? 18.5 : 21,
+          },
         ]}
       >
-        <Text style={[styles.dropCap, { color: colors.brandText }]}>{first}</Text>
+        <Text
+          style={[
+            styles.dropCap,
+            {
+              color: colors.brandText,
+              fontSize: language === "en" ? 34 : 30,
+              lineHeight: language === "en" ? 24 : 32,
+            },
+          ]}
+        >
+          {first}
+        </Text>
         {rest}
       </Text>
 
       <View style={[styles.drawer, { borderTopColor: ruleColor }]}>
-        <Pressable
-          onPress={() => setWordsOpen((value) => !value)}
+        <PressableScale
+          onPress={() => {
+            haptics.selection();
+            setWordsOpen((value) => !value);
+          }}
           style={styles.drawerTrigger}
           accessibilityRole="button"
           accessibilityState={{ expanded: wordsOpen }}
           aria-expanded={wordsOpen}
+          accessibilityLabel={
+            wordsOpen
+              ? t("verse.collapseWordsA11y")
+              : t("verse.expandWordsA11y")
+          }
         >
           <Text
             style={[
               styles.drawerLabel,
-              { color: colors.brandText, fontFamily: getDisplayFont(uiLanguage, "semi") },
+              { color: colors.brandText, fontWeight: "600" },
             ]}
           >
             {t("verse.wordByWord")} ({words.length})
           </Text>
-          <Text style={[styles.drawerMeta, { color: colors.textMuted }]}>
-            {wordsOpen
-              ? `${t("verse.hide")} ▲`
-              : `${t("verse.show")} ▼`}
-          </Text>
-        </Pressable>
+          <View style={styles.drawerAction}>
+            <Text style={[styles.drawerMeta, { color: colors.textMuted }]}>
+              {wordsOpen ? t("verse.hide") : t("verse.show")}
+            </Text>
+            <Ionicons
+              name={wordsOpen ? "chevron-up" : "chevron-down"}
+              size={16}
+              color={colors.textMuted}
+              accessible={false}
+            />
+          </View>
+        </PressableScale>
         {wordsOpen ? (
           <View style={[styles.wordGrid, { borderTopColor: ruleColor }]}>
             {words.map((item, index) => (
@@ -260,7 +286,7 @@ export function VerseFolioBody({
                 <Text
                   style={[
                     styles.wordSanskrit,
-                    { color: colors.text, fontFamily: "Literata_600SemiBold" },
+                    { color: colors.text, fontWeight: "600" },
                   ]}
                 >
                   {item.word}
@@ -275,32 +301,46 @@ export function VerseFolioBody({
       </View>
 
       <View style={[styles.drawer, { borderTopColor: ruleColor }]}>
-        <Pressable
-          onPress={() => setCommentaryOpen((value) => !value)}
+        <PressableScale
+          onPress={() => {
+            haptics.selection();
+            setCommentaryOpen((value) => !value);
+          }}
           style={styles.drawerTrigger}
           accessibilityRole="button"
           accessibilityState={{ expanded: commentaryOpen }}
           aria-expanded={commentaryOpen}
+          accessibilityLabel={
+            commentaryOpen
+              ? t("verse.collapseCommentaryA11y")
+              : t("verse.expandCommentaryA11y")
+          }
         >
           <Text
             style={[
               styles.drawerLabel,
-              { color: colors.brandText, fontFamily: getDisplayFont(uiLanguage, "semi") },
+              { color: colors.brandText, fontWeight: "600" },
             ]}
           >
             {t("verse.commentary")}
           </Text>
-          <Text style={[styles.drawerMeta, { color: colors.textMuted }]}>
-            {commentaryOpen
-              ? `${t("verse.hide")} ▲`
-              : `${t("common.read")} ▼`}
-          </Text>
-        </Pressable>
+          <View style={styles.drawerAction}>
+            <Text style={[styles.drawerMeta, { color: colors.textMuted }]}>
+              {commentaryOpen ? t("verse.hide") : t("common.read")}
+            </Text>
+            <Ionicons
+              name={commentaryOpen ? "chevron-up" : "chevron-down"}
+              size={16}
+              color={colors.textMuted}
+              accessible={false}
+            />
+          </View>
+        </PressableScale>
         {commentaryOpen ? (
           <Text
             style={[
               styles.commentary,
-              { color: colors.text, fontFamily: getReadingFont(language) },
+              { color: colors.text },
             ]}
           >
             {commentary}
@@ -323,9 +363,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
     padding: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.75)",
+    borderColor: GlassTokens.border,
     borderRadius: 22,
-    backgroundColor: "rgba(255,255,255,0.36)",
+    backgroundColor: GlassTokens.surface,
     overflow: "hidden",
     shadowColor: "#4A3520",
     shadowOffset: { width: 0, height: 12 },
@@ -337,17 +377,60 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderBottomWidth: 0,
   },
-  kickerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    marginBottom: 6,
+  darkBody: {
+    marginTop: 10,
+    padding: 16,
+    borderWidth: 1,
+    borderRadius: 22,
+    backgroundColor: "rgba(20, 18, 16, 0.78)",
+    overflow: "hidden",
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.3,
+    shadowRadius: 26,
   },
-  kicker: {
-    flex: 1,
-    fontSize: 11,
-    fontWeight: "700",
+  darkVerticalBody: {
+    marginTop: 0,
+    marginBottom: 12,
+    borderBottomWidth: 0,
+  },
+  hero: {
+    position: "relative",
+    marginHorizontal: -16,
+    marginTop: -16,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    overflow: "hidden",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  parchment: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  },
+  corner: {
+    position: "absolute",
+    width: 112,
+    height: 114,
+  },
+  cornerTopLeft: {
+    top: -1,
+    left: -1,
+  },
+  cornerTopRight: {
+    top: -1,
+    right: -1,
+    transform: [{ scaleX: -1 }],
+  },
+  cornerBottomRight: {
+    right: -1,
+    bottom: -1,
+    transform: [{ scaleX: -1 }, { scaleY: -1 }],
+  },
+  verseTapArea: {
+    alignSelf: "stretch",
   },
   lotus: {
     width: 26,
@@ -373,53 +456,13 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     marginVertical: 6,
   },
-  recitation: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    marginTop: 10,
-    marginBottom: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  playRound: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  recitationBody: {
-    flex: 1,
-  },
-  recitationTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  recitationLabel: {
-    fontSize: 11,
-    ...uiBold,
-  },
-  audioTrack: {
-    height: 4,
-    borderRadius: 999,
-    overflow: "hidden",
-  },
-  audioFill: {
-    height: "100%",
-    borderRadius: 999,
-  },
   meaning: {
     fontSize: 16.5,
-    lineHeight: 28,
+    lineHeight: 18.5,
     letterSpacing: 0,
-    marginBottom: 14,
+    marginBottom: 8,
   },
   dropCap: {
-    fontFamily: "PlayfairDisplay_700Bold",
     fontSize: 34,
     fontWeight: "700",
     lineHeight: 30,
@@ -438,9 +481,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   },
+  drawerAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
   drawerMeta: {
     fontSize: 12,
-    ...uiBold,
+    fontWeight: "700",
   },
   wordGrid: {
     flexDirection: "row",

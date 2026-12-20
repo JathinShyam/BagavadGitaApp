@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { View, StyleSheet, Dimensions, Pressable, Modal } from "react-native";
-import { Text } from "react-native-paper";
+import { Text } from "@/components/ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
   useSharedValue,
@@ -14,12 +14,11 @@ import Animated, {
 import { haptics } from "@/lib/haptics";
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
-import { Type } from "@/theme/design-tokens";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { Radius, Scrim, Type } from "@/theme/design-tokens";
 import { Duration, Spring } from "@/theme/motion";
 import type { StreakMilestone } from "@/constants/milestones";
 import { useTranslation } from "@/hooks/useTranslation";
-import { useContentLanguage } from "@/context/language-context";
-import { getDisplayFont } from "@/lib/display-font";
 import type { TranslationKey } from "@/lib/i18n";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -43,8 +42,6 @@ type Props = {
 export default function MilestoneModal({ visible, days, onClose, onShare }: Props) {
   const { colors } = useAppTheme();
   const { t } = useTranslation();
-  const { uiLanguage } = useContentLanguage();
-  const displayFont = getDisplayFont(uiLanguage);
   const reducedMotion = useReducedMotion();
   const [rendered, setRendered] = useState(visible);
   const scale = useSharedValue(0.8);
@@ -98,7 +95,7 @@ export default function MilestoneModal({ visible, days, onClose, onShare }: Prop
         onAccessibilityEscape={onClose}
       >
       <Animated.View
-        style={[styles.backdrop, backdropStyle, { backgroundColor: "#000000aa" }]}
+        style={[styles.backdrop, backdropStyle, { backgroundColor: Scrim.strong }]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
@@ -114,29 +111,31 @@ export default function MilestoneModal({ visible, days, onClose, onShare }: Prop
             <Ionicons name="flame" size={36} color={colors.brandText} />
           </View>
           <Text style={[styles.days, { color: colors.brandText }]}>{days}</Text>
-          <Text style={[styles.title, { color: colors.text, fontFamily: displayFont }]}>
+          <Text style={[styles.title, { color: colors.text, fontWeight: "700" }]}>
             {t(copy.title)}
           </Text>
           <Text style={[styles.body, { color: colors.textMuted }]}>{t(copy.body)}</Text>
           <View style={styles.actions}>
             {onShare && (
-              <Pressable
+              <PressableScale
                 onPress={onShare}
-                style={[styles.secondary, { borderColor: colors.outline }]}
+                style={[styles.secondary, { borderColor: colors.outline + "55" }]}
+                accessibilityRole="button"
               >
                 <Text style={{ color: colors.text, fontWeight: "700" }}>
                   {t("milestone.share")}
                 </Text>
-              </Pressable>
+              </PressableScale>
             )}
-            <Pressable
+            <PressableScale
               onPress={onClose}
               style={[styles.primary, { backgroundColor: colors.brandText }]}
+              accessibilityRole="button"
             >
               <Text style={{ color: colors.onPrimary, fontWeight: "700" }}>
                 {t("milestone.continue")}
               </Text>
-            </Pressable>
+            </PressableScale>
           </View>
         </Animated.View>
       </View>
@@ -171,13 +170,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   days: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontWeight: "700",
     fontSize: 56,
     lineHeight: 60,
     marginBottom: 4,
   },
   title: {
-    fontFamily: "PlayfairDisplay_600SemiBold",
+    fontWeight: "600",
     fontSize: 22,
     lineHeight: 28,
     textAlign: "center",
@@ -195,15 +194,19 @@ const styles = StyleSheet.create({
   },
   primary: {
     flex: 1,
+    minHeight: 48,
     alignItems: "center",
+    justifyContent: "center",
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: Radius.sm,
   },
   secondary: {
     flex: 1,
+    minHeight: 48,
     alignItems: "center",
+    justifyContent: "center",
     paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: Radius.sm,
+    borderWidth: StyleSheet.hairlineWidth,
   },
 });

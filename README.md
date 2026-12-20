@@ -64,8 +64,8 @@ Change under **Settings → Appearance → Scripture Content Language**. Heading
 - Verse recitation audio with chapter auto-advance
 
 ### Design
-- Cream / gold light theme · gold dark theme · optional Glass theme (iOS native blur; Android translucent fallback)
-- Playfair Display headings, Literata reading text, ornaments, haptics + motion
+- Cream / gold Liquid Glass light theme · obsidian Liquid Glass dark theme (iOS native blur; Android translucent fallback)
+- Single Literata typeface across the app (platform font fallback for Indic), ornaments, haptics + motion
 - Three pillars: **Home · Explore · Saved**, plus a Settings gear (Direction 04)
 
 ---

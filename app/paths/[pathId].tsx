@@ -1,16 +1,27 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Text } from "react-native-paper";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/components/ui/AppText";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ScreenShell, SCREEN_BOTTOM_PADDING } from "@/components/layout/ScreenShell";
+import {
+  ScreenShell,
+  SCREEN_BOTTOM_PADDING,
+} from "@/components/layout/ScreenShell";
+import { BackPill } from "@/components/ui/BackPill";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useAppTheme } from "@/hooks/useAppTheme";
-import { glassRuleHairline, glassRuleStrong, uiBold } from "@/theme/design-tokens";
+import {
+  GlassTokens,
+  Radius,
+  Spacing,
+  Type,
+  glassRuleHairline,
+} from "@/theme/design-tokens";
 import { useContentLanguage } from "@/context/language-context";
 import { useTranslation } from "@/hooks/useTranslation";
 import { haptics } from "@/lib/haptics";
-import { tracking } from "@/lib/i18n";
-import { getDisplayFont } from "@/lib/display-font";
 import {
   getPathDayTitle,
   getPathDescription,
@@ -32,9 +43,10 @@ import { getRouteParam } from "@/lib/route-params";
 export default function PathDetailScreen() {
   const { pathId } = useLocalSearchParams<{ pathId: string }>();
   const { colors, isGlass } = useAppTheme();
-  const { language, uiLanguage } = useContentLanguage();
+  const { language } = useContentLanguage();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const path = getReadingPathById(getRouteParam(pathId));
   const [active, setActive] = useState<ActiveReadingPath | null>(null);
   const [progress, setProgress] = useState<ActiveReadingPath | null>(null);
@@ -53,9 +65,12 @@ export default function PathDetailScreen() {
 
   if (!path) {
     return (
-      <ScreenShell>
+      <ScreenShell showTopBar={false}>
         <View style={styles.notFound}>
-          <Text style={{ color: colors.text }}>{t("paths.notFound")}</Text>
+          <BackPill />
+          <Text style={[styles.notFoundText, { color: colors.textMuted }]}>
+            {t("paths.notFound")}
+          </Text>
         </View>
       </ScreenShell>
     );
@@ -80,31 +95,23 @@ export default function PathDetailScreen() {
   };
 
   return (
-    <ScreenShell>
+    <ScreenShell showTopBar={false}>
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingBottom: insets.bottom + SCREEN_BOTTOM_PADDING },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        <Pressable
-          onPress={() => router.back()}
-          style={[
-            styles.back,
-            {
-              borderColor: isGlass
-                ? glassRuleStrong
-                : colors.outline + "55",
-            },
-          ]}
-          accessibilityRole="button"
-          hitSlop={8}
-        >
-          <Text style={[styles.backText, { color: colors.text }]}>← {t("common.back")}</Text>
-        </Pressable>
+        <View style={styles.headerRow}>
+          <BackPill />
+        </View>
 
         <Text
+          accessibilityRole="header"
           style={[
             styles.title,
-            { color: colors.text, fontFamily: getDisplayFont(language, "bold") },
+            { color: colors.text, fontWeight: "700" },
           ]}
         >
           {getPathTitle(path, language)}
@@ -117,21 +124,15 @@ export default function PathDetailScreen() {
           <View
             style={[
               styles.todayCard,
-              isGlass && styles.glassTodayCard,
               {
                 backgroundColor: isGlass
-                  ? "rgba(255,255,255,0.32)"
+                  ? GlassTokens.surfaceSoft
                   : colors.surface,
-                borderLeftColor: colors.streakFlame,
+                borderColor: isGlass ? GlassTokens.border : colors.outline + "55",
               },
             ]}
           >
-            <Text
-              style={[
-                styles.kicker,
-                { color: colors.streakFlame, letterSpacing: tracking(uiLanguage, 0.7) },
-              ]}
-            >
+            <Text style={[styles.kicker, { color: colors.streakFlame }]}>
               {t("paths.today", {
                 day: nextDay.day,
                 total: path.days.length,
@@ -140,12 +141,12 @@ export default function PathDetailScreen() {
             <Text
               style={[
                 styles.todayTitle,
-                { color: colors.text, fontFamily: getDisplayFont(language, "bold") },
+                { color: colors.text, fontWeight: "700" },
               ]}
             >
               {getPathDayTitle(nextDay, language)}
             </Text>
-            <Pressable
+            <PressableScale
               onPress={() => openDay(path.days.indexOf(nextDay))}
               style={[styles.cta, { backgroundColor: colors.brandText }]}
               accessibilityRole="button"
@@ -158,7 +159,13 @@ export default function PathDetailScreen() {
                     .join(" & "),
                 })}
               </Text>
-            </Pressable>
+              <Ionicons
+                name="arrow-forward"
+                size={18}
+                color={colors.onPrimary}
+                accessible={false}
+              />
+            </PressableScale>
           </View>
         ) : null}
 
@@ -177,7 +184,7 @@ export default function PathDetailScreen() {
                   ? t("common.open")
                   : t("paths.locked");
             return (
-              <Pressable
+              <PressableScale
                 key={day.id}
                 onPress={() => {
                   if (unlocked) openDay(path.days.indexOf(day));
@@ -188,31 +195,39 @@ export default function PathDetailScreen() {
                     borderBottomColor: isGlass
                       ? glassRuleHairline
                       : colors.outline + "47",
+                    opacity: unlocked ? 1 : 0.5,
                   },
                 ]}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !unlocked, selected: current }}
               >
-                <Text
-                  style={[
-                    styles.dayNumeral,
-                    {
-                      color: completed
-                        ? colors.brandText
-                        : current
-                          ? colors.streakFlame
-                          : colors.brandText,
-                      fontFamily: getDisplayFont(language, "bold"),
-                    },
-                  ]}
-                >
-                  {completed ? "✓" : day.day}
-                </Text>
+                {completed ? (
+                  <View style={styles.dayNumeral}>
+                    <Ionicons
+                      name="checkmark"
+                      size={18}
+                      color={colors.brandText}
+                      accessible={false}
+                    />
+                  </View>
+                ) : (
+                  <Text
+                    style={[
+                      styles.dayNumeral,
+                      {
+                        color: current ? colors.streakFlame : colors.brandText,
+                        fontWeight: "700",
+                      },
+                    ]}
+                  >
+                    {day.day}
+                  </Text>
+                )}
                 <View style={styles.dayBody}>
                   <Text
                     style={[
                       styles.dayTitle,
-                      { color: colors.text, fontFamily: getDisplayFont(language, "semi") },
+                      { color: colors.text, fontWeight: "600" },
                     ]}
                   >
                     {t("paths.dayTitle", {
@@ -236,7 +251,7 @@ export default function PathDetailScreen() {
                 >
                   {status}
                 </Text>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
@@ -249,67 +264,56 @@ const styles = StyleSheet.create({
   scroll: {
     paddingHorizontal: 22,
     paddingTop: 8,
-    paddingBottom: SCREEN_BOTTOM_PADDING,
   },
-  notFound: {
-    padding: 24,
-  },
-  back: {
-    alignSelf: "flex-start",
-    minHeight: 32,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderRadius: 5,
+  headerRow: {
+    minHeight: 44,
     justifyContent: "center",
     marginBottom: 8,
   },
-  backText: {
-    fontSize: 11,
-    ...uiBold,
+  notFound: {
+    padding: 24,
+    gap: 16,
+  },
+  notFoundText: {
+    ...Type.body,
   },
   title: {
-    fontSize: 23,
-    fontWeight: "700",
-    marginTop: 10,
+    ...Type.title,
+    marginTop: 4,
   },
   description: {
-    fontSize: 13,
-    lineHeight: 19,
+    ...Type.bodySm,
     marginTop: 4,
     marginBottom: 14,
   },
   todayCard: {
-    padding: 14,
-    borderLeftWidth: 4,
+    padding: Spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.md,
     marginBottom: 16,
   },
-  glassTodayCard: {
-    borderWidth: 1,
-    borderRightColor: "rgba(255,255,255,0.8)",
-    borderTopColor: "rgba(255,255,255,0.8)",
-    borderBottomColor: "rgba(255,255,255,0.8)",
-    borderRadius: 16,
-  },
   kicker: {
-    fontSize: 11,
-    fontWeight: "700",
+    ...Type.caption,
+    fontSize: 12,
   },
   todayTitle: {
-    fontSize: 18,
-    fontWeight: "700",
+    ...Type.heading,
     marginTop: 4,
-    marginBottom: 8,
+    marginBottom: 10,
   },
   cta: {
-    minHeight: 44,
-    borderRadius: 10,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderRadius: Radius.sm,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
   },
   ctaText: {
-    fontFamily: "PlayfairDisplay_700Bold",
     fontSize: 14,
     fontWeight: "700",
+    textAlign: "center",
   },
   list: {
     flexDirection: "column",
@@ -327,6 +331,9 @@ const styles = StyleSheet.create({
     width: 28,
     fontSize: 16,
     fontWeight: "700",
+    textAlign: "center",
+    alignItems: "center",
+    justifyContent: "center",
   },
   dayBody: {
     flex: 1,
@@ -337,11 +344,13 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   dayVerses: {
+    ...Type.caption,
     fontSize: 12,
+    fontWeight: "500",
     marginTop: 2,
   },
   dayStatus: {
-    fontSize: 11,
-    fontWeight: "700",
+    ...Type.caption,
+    fontSize: 12,
   },
 });

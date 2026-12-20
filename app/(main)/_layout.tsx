@@ -1,61 +1,25 @@
 import { Tabs } from "expo-router/js-tabs";
-import { Ionicons } from "@expo/vector-icons";
 
+import { FloatingTabBar } from "@/components/navigation/FloatingTabBar";
 import { useAppTheme } from "@/hooks/useAppTheme";
-import { useTranslation } from "@/hooks/useTranslation";
 
+/**
+ * Three-pillar navigation using the custom iOS 26-style Liquid Glass dock on
+ * every platform (Home, Explore, Saved + detached search button).
+ */
 export default function MainTabLayout() {
   const { colors } = useAppTheme();
-  const { t } = useTranslation();
-
   return (
     <Tabs
-      tabBar={() => null}
+      tabBar={() => <FloatingTabBar />}
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: t("tab.home"),
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? "home" : "home-outline"}
-              size={size}
-              color={typeof color === "string" ? color : colors.textMuted}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: t("tab.explore"),
-          headerShown: false,
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? "compass" : "compass-outline"}
-              size={size}
-              color={typeof color === "string" ? color : colors.textMuted}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="saved"
-        options={{
-          title: t("tab.saved"),
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? "bookmark" : "bookmark-outline"}
-              size={size}
-              color={typeof color === "string" ? color : colors.textMuted}
-            />
-          ),
-        }}
-      />
+      <Tabs.Screen name="index" />
+      <Tabs.Screen name="explore" />
+      <Tabs.Screen name="saved" />
     </Tabs>
   );
 }

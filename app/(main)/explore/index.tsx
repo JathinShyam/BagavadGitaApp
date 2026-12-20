@@ -1,33 +1,42 @@
 import { useMemo, useState } from "react";
 import {
   Image,
-  ImageBackground,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
   View,
 } from "react-native";
-import { Text } from "react-native-paper";
+import { Text } from "@/components/ui/AppText";
+import { getInputFont } from "@/lib/app-font";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
-import { ScreenShell, SCREEN_BOTTOM_PADDING } from "@/components/layout/ScreenShell";
+import {
+  ScreenShell,
+  TAB_SCREEN_BOTTOM_PADDING,
+} from "@/components/layout/ScreenShell";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { useContentLanguage } from "@/context/language-context";
 import { useTranslation } from "@/hooks/useTranslation";
 import { haptics } from "@/lib/haptics";
 import { tracking } from "@/lib/i18n";
-import { getDisplayFont } from "@/lib/display-font";
-import { getReadingFont } from "@/lib/reading-font";
-import { glassRuleHairline, glassRuleStrong } from "@/theme/design-tokens";
+import {
+  GlassTokens,
+  Radius,
+  Type,
+  glassRuleHairline,
+  glassRuleStrong,
+} from "@/theme/design-tokens";
 import { CATEGORIES, getCategoryName } from "@/data/explore-categories";
 import {
   TOPIC_BACKGROUNDS,
   TOPIC_BG_FALLBACK,
+  TOPIC_ICONS,
 } from "@/constants/topic-icons";
 import { MIN_QUERY_LENGTH, searchVerses } from "@/lib/verse-search";
+import { graphemePrefix } from "@/lib/grapheme";
 import { ROUTES } from "@/constants/routes";
 
 const CONCH = require("../../../assets/images/krishna-conch.png");
@@ -59,6 +68,7 @@ export default function ExploreScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
 
   const trimmed = query.trim();
   const showSearch = trimmed.length >= MIN_QUERY_LENGTH;
@@ -84,20 +94,8 @@ export default function ExploreScreen() {
           />
           <Text
             style={[
-              styles.eyebrow,
-              {
-                color: colors.brandText,
-                letterSpacing,
-                textTransform: uiLanguage === "en" ? "uppercase" : "none",
-              },
-            ]}
-          >
-            {t("explore.concordanceEyebrow")}
-          </Text>
-          <Text
-            style={[
               styles.heading,
-              { color: colors.text, fontFamily: getDisplayFont(uiLanguage, "bold") },
+              { color: colors.text, fontWeight: "700" },
             ]}
           >
             {t("explore.moodHeading")}
@@ -111,38 +109,55 @@ export default function ExploreScreen() {
               styles.searchField,
               {
                 backgroundColor: isGlass
-                  ? "rgba(255,255,255,0.28)"
+                  ? GlassTokens.surfaceSoft
                   : colors.surface,
-                borderColor: isGlass
-                  ? glassRuleStrong
-                  : colors.outline + "8C",
+                borderColor: searchFocused
+                  ? colors.brandText
+                  : isGlass
+                    ? glassRuleStrong
+                    : colors.outline + "55",
               },
             ]}
           >
-            <Ionicons name="search" size={18} color={colors.textMuted} />
+            <Ionicons
+              name="search"
+              size={18}
+              color={searchFocused ? colors.brandText : colors.textMuted}
+              accessible={false}
+            />
             <TextInput
               value={query}
               onChangeText={setQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
               placeholder={t("explore.searchConcordance")}
               placeholderTextColor={colors.textMuted}
-              style={[styles.searchInput, { color: colors.text }]}
+              style={[
+                styles.searchInput,
+                { color: colors.text, outlineColor: colors.brandText, fontFamily: getInputFont(uiLanguage, query) },
+              ]}
               returnKeyType="search"
               autoCorrect={false}
               autoCapitalize="none"
               accessibilityLabel={t("explore.searchConcordanceA11y")}
             />
             {query.length > 0 ? (
-              <Pressable
+              <PressableScale
                 onPress={() => {
                   haptics.selection();
                   setQuery("");
                 }}
-                hitSlop={10}
+                style={styles.clearButton}
                 accessibilityRole="button"
                 accessibilityLabel={t("explore.searchClear")}
               >
-                <Text style={[styles.clear, { color: colors.textMuted }]}>✕</Text>
-              </Pressable>
+                <Ionicons
+                  name="close"
+                  size={18}
+                  color={colors.textMuted}
+                  accessible={false}
+                />
+              </PressableScale>
             ) : null}
           </View>
 
@@ -165,7 +180,7 @@ export default function ExploreScreen() {
               </Text>
               {results.length > 0 ? (
                 results.map((hit) => (
-                  <Pressable
+                  <PressableScale
                     key={hit.verse.id}
                     onPress={() => {
                       haptics.light();
@@ -188,37 +203,53 @@ export default function ExploreScreen() {
                           verse: hit.verse.verse_number,
                         })}
                       </Text>
-                      <Text style={[styles.resultTag, { color: colors.textMuted }]}>
-                        {hit.topicId
-                          ? getCategoryName(
-                              CATEGORIES.find((c) => c.id === hit.topicId) ?? CATEGORIES[0],
-                              language
-                            )
-                          : t("explore.searchPassage")}{" "}
-                        ›
-                      </Text>
+                      <View style={styles.resultMeta}>
+                        <Text style={[styles.resultTag, { color: colors.textMuted }]}>
+                          {hit.topicId
+                            ? getCategoryName(
+                                CATEGORIES.find((c) => c.id === hit.topicId) ?? CATEGORIES[0],
+                                language
+                              )
+                            : t("explore.searchPassage")}
+                        </Text>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={14}
+                          color={colors.brandText}
+                          accessible={false}
+                        />
+                      </View>
                     </View>
                     <Text
                       style={[
                         styles.resultSnippet,
-                        { color: colors.text, fontFamily: getReadingFont(language) },
+                        { color: colors.text },
                       ]}
                     >
-                      {hit.snippet.slice(0, 125)}…
+                      {graphemePrefix(hit.snippet, 125)}…
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 ))
               ) : (
                 <View
                   style={[
                     styles.noMatch,
                     {
+                      backgroundColor: isGlass
+                        ? GlassTokens.surfaceSoft
+                        : colors.surface,
                       borderColor: isGlass
                         ? glassRuleStrong
-                        : colors.outline + "8C",
+                        : colors.outline + "47",
                     },
                   ]}
                 >
+                  <Ionicons
+                    name="search-outline"
+                    size={22}
+                    color={colors.textMuted}
+                    accessible={false}
+                  />
                   <Text style={[styles.noMatchText, { color: colors.textMuted }]}>
                     {t("explore.searchNoMatch")}
                   </Text>
@@ -245,9 +276,10 @@ export default function ExploreScreen() {
                 {TOPIC_ROWS.map((row, rowIndex) => (
                   <View key={rowIndex} style={styles.tileRow}>
                     {row.map((category) => {
+                      const topicIcon = TOPIC_ICONS[category.id];
                       const bg = TOPIC_BACKGROUNDS[category.id] ?? TOPIC_BG_FALLBACK;
                       return (
-                        <Pressable
+                        <PressableScale
                           key={category.id}
                           onPress={() => {
                             haptics.selection();
@@ -255,11 +287,7 @@ export default function ExploreScreen() {
                           }}
                           style={[
                             styles.tile,
-                            {
-                              borderColor: isGlass
-                                ? glassRuleStrong
-                                : colors.outline + "8C",
-                            },
+                            { borderColor: "rgba(255,255,255,0.14)" },
                           ]}
                           accessibilityRole="button"
                           accessibilityLabel={`${getCategoryName(category, language)} — ${t(
@@ -267,41 +295,76 @@ export default function ExploreScreen() {
                             { count: category.verses.length }
                           )}`}
                         >
-                          <ImageBackground source={bg} style={styles.tileImage}>
-                            <LinearGradient
-                              colors={[
-                                `${category.gradient[0]}88`,
-                                `${category.gradient[1]}CC`,
-                              ]}
-                              start={{ x: 0, y: 0 }}
-                              end={{ x: 1, y: 1 }}
-                              style={StyleSheet.absoluteFill}
-                            />
-                            <LinearGradient
-                              pointerEvents="none"
-                              colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.42)"]}
-                              start={{ x: 0.5, y: 0.15 }}
-                              end={{ x: 0.5, y: 1 }}
-                              style={StyleSheet.absoluteFill}
-                            />
-                            <View style={styles.tileCopy}>
-                              <Text
-                                style={[
-                                  styles.tileTitle,
-                                  { fontFamily: getDisplayFont(language, "bold") },
-                                ]}
-                                numberOfLines={2}
-                              >
-                                {getCategoryName(category, language)}
-                              </Text>
-                              <Text style={styles.tileCount}>
-                                {t("common.versesN", {
-                                  count: category.verses.length,
-                                })}
-                              </Text>
+                          <Image
+                            source={bg}
+                            style={StyleSheet.absoluteFill}
+                            resizeMode="cover"
+                            accessible={false}
+                          />
+                          <LinearGradient
+                            pointerEvents="none"
+                            colors={[
+                              `${category.gradient[0]}88`,
+                              `${category.gradient[1]}CC`,
+                            ]}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={StyleSheet.absoluteFill}
+                          />
+                          <LinearGradient
+                            pointerEvents="none"
+                            colors={[
+                              "rgba(0,0,0,0.04)",
+                              "rgba(0,0,0,0.45)",
+                            ]}
+                            start={{ x: 0.5, y: 0.1 }}
+                            end={{ x: 0.5, y: 1 }}
+                            style={StyleSheet.absoluteFill}
+                          />
+                          <View style={styles.tileContent}>
+                            <View style={styles.tileTop}>
+                              {topicIcon ? (
+                                <Image
+                                  source={topicIcon}
+                                  style={styles.tileIcon}
+                                  resizeMode="contain"
+                                  accessible={false}
+                                />
+                              ) : (
+                                <Ionicons
+                                  name={category.icon as keyof typeof Ionicons.glyphMap}
+                                  size={24}
+                                  color="#FFFFFF"
+                                  accessible={false}
+                                />
+                              )}
                             </View>
-                          </ImageBackground>
-                        </Pressable>
+                            <Text
+                              style={styles.tileTitle}
+                              numberOfLines={2}
+                            >
+                              {getCategoryName(category, language)}
+                            </Text>
+                            <Text style={styles.tileCount}>
+                              {t("common.versesN", {
+                                count: category.verses.length,
+                              })}
+                            </Text>
+                            <View style={styles.tileFooter}>
+                              <Text style={styles.tileStatus}>
+                                {t("common.open")}
+                              </Text>
+                              <View style={styles.tileAction}>
+                                <Ionicons
+                                  name="arrow-forward"
+                                  size={15}
+                                  color="#FFFFFF"
+                                  accessible={false}
+                                />
+                              </View>
+                            </View>
+                          </View>
+                        </PressableScale>
                       );
                     })}
                     {row.length === 1 ? <View style={styles.tileSpacer} /> : null}
@@ -318,8 +381,8 @@ export default function ExploreScreen() {
 
 const styles = StyleSheet.create({
   scroll: {
-    paddingHorizontal: 22,
-    paddingBottom: SCREEN_BOTTOM_PADDING,
+    paddingHorizontal: 10,
+    paddingBottom: TAB_SCREEN_BOTTOM_PADDING,
   },
   top: {
     paddingTop: 12,
@@ -334,8 +397,8 @@ const styles = StyleSheet.create({
     opacity: 0.34,
   },
   eyebrow: {
-    fontSize: 11,
-    fontWeight: "700",
+    ...Type.caption,
+    fontSize: 12,
   },
   heading: {
     fontSize: 24,
@@ -350,10 +413,12 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 12,
   },
+
   searchField: {
-    height: 44,
+    height: 48,
     borderWidth: 1,
-    paddingHorizontal: 12,
+    borderRadius: Radius.sm,
+    paddingLeft: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -361,12 +426,14 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 15,
     paddingVertical: 0,
   },
-  clear: {
-    fontSize: 14,
-    fontWeight: "700",
+  clearButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   results: {
     marginBottom: 18,
@@ -383,27 +450,33 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   resultRef: {
-    fontFamily: "PlayfairDisplay_700Bold",
     fontSize: 14,
     fontWeight: "700",
   },
+  resultMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    maxWidth: "56%",
+  },
   resultTag: {
-    fontSize: 11,
-    maxWidth: "52%",
+    ...Type.caption,
+    fontSize: 12,
   },
   resultSnippet: {
     fontSize: 14.5,
     lineHeight: 23,
   },
   noMatch: {
-    borderWidth: 1,
-    borderStyle: "dashed",
-    padding: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.md,
+    padding: 20,
     alignItems: "center",
+    gap: 8,
     marginTop: 8,
   },
   noMatchText: {
-    fontSize: 13,
+    ...Type.bodySm,
     textAlign: "center",
   },
   topicsEyebrow: {
@@ -411,40 +484,72 @@ const styles = StyleSheet.create({
   },
   grid: {
     flexDirection: "column",
-    gap: 10,
+    gap: 12,
   },
   tileRow: {
     flexDirection: "row",
-    gap: 10,
+    gap: 12,
   },
   tile: {
     flex: 1,
-    height: 84,
-    borderRadius: 8,
+    minHeight: 164,
+    borderRadius: 22,
     overflow: "hidden",
     borderWidth: 1,
   },
   tileSpacer: {
     flex: 1,
   },
-  tileImage: {
+  tileContent: {
     flex: 1,
-    justifyContent: "flex-end",
+    padding: 14,
   },
-  tileCopy: {
-    padding: 10,
+  tileTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+  },
+  tileIcon: {
+    width: 28,
+    height: 28,
+    tintColor: "#FFFFFF",
+    opacity: 0.95,
   },
   tileTitle: {
     color: "#FFFFFF",
-    fontSize: 14,
+    fontSize: 15,
+    lineHeight: 19,
     fontWeight: "700",
-    textShadowColor: "rgba(0,0,0,0.4)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    marginTop: 12,
+    paddingRight: 2,
   },
   tileCount: {
-    color: "rgba(255,255,255,0.85)",
+    color: "rgba(255,255,255,0.78)",
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginTop: 3,
+  },
+  tileFooter: {
+    marginTop: "auto",
+    paddingTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 6,
+  },
+  tileStatus: {
+    color: "rgba(255,255,255,0.82)",
     fontSize: 11,
-    marginTop: 1,
+    fontWeight: "700",
+  },
+  tileAction: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.3)",
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

@@ -1,4 +1,5 @@
-import { View, Pressable, StyleSheet, Text as RNText } from "react-native";
+import { View, Pressable, StyleSheet } from "react-native";
+import { Text as RNText } from "@/components/ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
 
 import { haptics } from "@/lib/haptics";
@@ -118,7 +119,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   badgeText: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontWeight: "700",
     fontSize: 14,
   },
   body: {
@@ -128,7 +129,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontWeight: "700",
     fontSize: 15,
     marginBottom: 4,
   },
@@ -152,7 +153,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   actionText: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontWeight: "700",
     fontSize: 13,
   },
 });

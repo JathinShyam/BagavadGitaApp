@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { Text } from "react-native-paper";
+import { Text } from "@/components/ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withSequence,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { haptics } from "@/lib/haptics";
 import { useAppTheme } from "@/hooks/useAppTheme";
@@ -76,7 +76,7 @@ export function DayCompleteRibbon({ visible, streakDays, onHidden }: Props) {
         withDelay(
           HOLD,
           withTiming(0, { duration: Duration.base }, (finished) => {
-            if (finished) runOnJS(finish)();
+            if (finished) scheduleOnRN(finish);
           })
         )
       );
@@ -97,7 +97,7 @@ export function DayCompleteRibbon({ visible, streakDays, onHidden }: Props) {
       withDelay(
         HOLD,
         withTiming(0, { duration: EXIT, easing: Ease.accelerate }, (finished) => {
-          if (finished) runOnJS(finish)();
+          if (finished) scheduleOnRN(finish);
         })
       )
     );
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    fontWeight: "700",
     fontSize: 16,
     color: RIBBON_INK,
   },
