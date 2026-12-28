@@ -2,24 +2,26 @@
 
 Source: `theme/design-tokens.ts`
 
-## Light
+## Light (Liquid Glass)
 
 | Token | Value |
 |-------|-------|
-| background | `#FFF8E7` |
-| surface | `#F5F2EA` |
+| background | `#F3EDE0` |
+| surface | `rgba(255, 255, 255, 0.50)` |
 | primary | `#B8860B` |
-| primarySoft | `#DAA520` |
-| text | `#2C2A26` |
-| textMuted | `#6B6B6B` |
+| brandText | `#7A5710` |
+| primarySoft | `#D9B45A` |
+| text | `#23211D` |
+| textMuted | `#575247` |
 
-## Dark
+## Dark (obsidian Liquid Glass)
 
 | Token | Value |
 |-------|-------|
-| background | `#0B0A09` |
-| surface | `#11100E` |
+| background | `#08090B` |
+| surface | `rgba(24, 23, 21, 0.62)` |
 | primary | `#E6B74A` |
+| brandText | `#E6B74A` |
 | primarySoft | `#F2D48A` |
 | text | `#F5F2EA` |
 | textMuted | `#C9C3B2` |

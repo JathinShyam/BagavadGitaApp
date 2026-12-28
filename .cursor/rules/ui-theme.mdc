@@ -7,8 +7,11 @@ alwaysApply: false
 # UI & theme
 
 - Colors: `useAppTheme()` → `colors.*`. Tokens in `theme/design-tokens.ts`.
-- Light primary `#B8860B`, dark primary `#E6B74A`, light bg `#FFF8E7`.
-- Headings: Playfair (`PlayfairDisplay_700Bold` / `_600SemiBold` / `_400Regular`). Body: system font.
+- Light primary `#B8860B`, dark primary `#E6B74A`. Light (Liquid Glass) canvas `#F3EDE0`; dark obsidian canvas `#08090B`.
+- One typeface everywhere: **Literata** via `components/ui/AppText`; weight/size/line-height carry hierarchy. Indic scripts fall back to the platform system font.
+- Use the named `Type` tokens (`display`, `title`, `heading`, `sloka`, `reading`, `readingSm`, `body`, `bodySm`, `label`, `caption`) instead of ad-hoc sizes.
+- English sloka may be italic; Indic stays upright (handled via `AppText`).
+- **Tracking is Latin-only.** Never put `letterSpacing` on a style that can render scripture or localized content — it splits Indic conjuncts (BUG-026).
 - Reuse `GoldCard`, `OrnamentalDivider`, `DiamondDivider`, `IOSToggle`, `ScreenCornerArt` before inventing new chrome.
 - Shared layout styles: `theme/screen-styles.ts`.
 - Tint silhouette ornaments with `colors.primary` unless the asset is meant to stay full-color (`tint={false}`).

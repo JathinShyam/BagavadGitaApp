@@ -1,9 +1,12 @@
 import React from "react";
 import { Modal, Pressable, StyleSheet } from "react-native";
-import { Text } from "react-native-paper";
+import { Text } from "@/components/ui/AppText";
 import { Ionicons } from "@expo/vector-icons";
 
+import { PressableScale } from "@/components/ui/PressableScale";
 import { useAppTheme } from "@/hooks/useAppTheme";
+import { useTranslation } from "@/hooks/useTranslation";
+import { Radius, Scrim, Type } from "@/theme/design-tokens";
 
 type Props = {
   visible: boolean;
@@ -12,6 +15,7 @@ type Props = {
 
 export function WidgetNudgeModal({ visible, onClose }: Props) {
   const { colors } = useAppTheme();
+  const { t } = useTranslation();
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -20,18 +24,32 @@ export function WidgetNudgeModal({ visible, onClose }: Props) {
           style={[styles.card, { backgroundColor: colors.surface }]}
           onPress={(e) => e.stopPropagation()}
         >
-          <Ionicons name="phone-portrait-outline" size={36} color={colors.primary} />
-          <Text style={[styles.title, { color: colors.primary }]}>Daily verse on your home screen</Text>
-          <Text style={[styles.body, { color: colors.textMuted }]}>
-            Long-press your home screen → Widgets → Bhagavad Gita → Daily Verse. Open the app once
-            so it can sync, then the widget shows today’s verse and updates each day — tap to read.
-          </Text>
-          <Pressable
-            onPress={onClose}
-            style={[styles.btn, { backgroundColor: colors.primary }]}
+          <Ionicons
+            name="phone-portrait-outline"
+            size={36}
+            color={colors.brandText}
+            accessible={false}
+          />
+          <Text
+            style={[
+              styles.title,
+              { color: colors.brandText, fontWeight: "700" },
+            ]}
           >
-            <Text style={{ color: colors.onPrimary, fontWeight: "700" }}>Got it</Text>
-          </Pressable>
+            {t("widgetNudge.title")}
+          </Text>
+          <Text style={[styles.body, { color: colors.textMuted }]}>
+            {t("widgetNudge.body")}
+          </Text>
+          <PressableScale
+            onPress={onClose}
+            style={[styles.btn, { backgroundColor: colors.brandText }]}
+            accessibilityRole="button"
+          >
+            <Text style={{ color: colors.onPrimary, fontWeight: "700" }}>
+              {t("widgetNudge.gotIt")}
+            </Text>
+          </PressableScale>
         </Pressable>
       </Pressable>
     </Modal>
@@ -41,30 +59,32 @@ export function WidgetNudgeModal({ visible, onClose }: Props) {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    backgroundColor: Scrim.default,
     justifyContent: "center",
     padding: 24,
   },
   card: {
-    borderRadius: 18,
+    borderRadius: Radius.md,
     padding: 22,
     gap: 12,
     alignItems: "center",
   },
   title: {
-    fontFamily: "PlayfairDisplay_700Bold",
+    ...Type.heading,
     fontSize: 20,
     textAlign: "center",
   },
   body: {
-    fontSize: 14,
-    lineHeight: 22,
+    ...Type.bodySm,
     textAlign: "center",
   },
   btn: {
     marginTop: 8,
+    minHeight: 48,
     paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: Radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

@@ -1,372 +1,356 @@
-import { useCallback, useMemo, useState } from "react";
-import { View, StyleSheet, Pressable, ScrollView, Alert } from "react-native";
-import { Text } from "react-native-paper";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Stack, useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/components/ui/AppText";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useAppTheme } from "@/hooks/useAppTheme";
-import { useContentLanguage } from "@/context/language-context";
-import { ROUTES } from "@/constants/routes";
-import { getRouteParam } from "@/lib/route-params";
 import {
-  clearActivePath,
-  getActivePath,
-  getNextIncompleteDay,
+  ScreenShell,
+  SCREEN_BOTTOM_PADDING,
+} from "@/components/layout/ScreenShell";
+import { BackPill } from "@/components/ui/BackPill";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { useAppTheme } from "@/hooks/useAppTheme";
+import {
+  GlassTokens,
+  Radius,
+  Spacing,
+  Type,
+  glassRuleHairline,
+} from "@/theme/design-tokens";
+import { useContentLanguage } from "@/context/language-context";
+import { useTranslation } from "@/hooks/useTranslation";
+import { haptics } from "@/lib/haptics";
+import {
   getPathDayTitle,
   getPathDescription,
   getPathTitle,
   getReadingPathById,
-  isPathComplete,
+} from "@/data/reading-paths";
+import {
+  getActivePath,
+  getNextIncompleteDay,
+  getPathProgress,
+  isPathDayUnlocked,
+  resumePath,
   setActivePath,
   type ActiveReadingPath,
 } from "@/lib/reading-paths";
-import { useToast } from "@/components/ui/Toast";
+import { ROUTES } from "@/constants/routes";
+import { getRouteParam } from "@/lib/route-params";
 
 export default function PathDetailScreen() {
   const { pathId } = useLocalSearchParams<{ pathId: string }>();
-  const id = getRouteParam(pathId);
-  const path = getReadingPathById(id);
-  const { colors } = useAppTheme();
+  const { colors, isGlass } = useAppTheme();
   const { language } = useContentLanguage();
+  const { t } = useTranslation();
   const router = useRouter();
-  const { showToast } = useToast();
+  const insets = useSafeAreaInsets();
+  const path = getReadingPathById(getRouteParam(pathId));
   const [active, setActive] = useState<ActiveReadingPath | null>(null);
-
-  const pathTitle = path ? getPathTitle(path, language) : "";
-  const pathDescription = path ? getPathDescription(path, language) : "";
-
-  const refresh = useCallback(async () => {
-    const current = await getActivePath();
-    if (current?.pathId === id) {
-      setActive(current);
-    } else {
-      setActive(null);
-    }
-  }, [id]);
+  const [progress, setProgress] = useState<ActiveReadingPath | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      refresh();
-    }, [refresh])
+      if (!path) return;
+      Promise.all([getActivePath(), getPathProgress(path.id)])
+        .then(([current, saved]) => {
+          setActive(current);
+          setProgress(saved);
+        })
+        .catch(() => {});
+    }, [path])
   );
-
-  const isThisActive = active?.pathId === id;
-  const nextDay = useMemo(() => {
-    if (!path) return null;
-    if (!active || !isThisActive) return path.days[0] ?? null;
-    return getNextIncompleteDay(path, active);
-  }, [path, active, isThisActive]);
 
   if (!path) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-        <Stack.Screen options={{ title: "Path" }} />
-        <Text style={{ color: colors.text, padding: 24 }}>Path not found.</Text>
-      </SafeAreaView>
+      <ScreenShell showTopBar={false}>
+        <View style={styles.notFound}>
+          <BackPill />
+          <Text style={[styles.notFoundText, { color: colors.textMuted }]}>
+            {t("paths.notFound")}
+          </Text>
+        </View>
+      </ScreenShell>
     );
   }
 
-  const startPath = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const next = await setActivePath(path.id);
-    setActive(next);
-    showToast("Path started", "success", "map");
-  };
+  const state = progress ?? (active?.pathId === path.id ? active : null);
+  const isThisActive = active?.pathId === path.id;
+  const nextDay = state
+    ? getNextIncompleteDay(path, state) ?? path.days[path.days.length - 1]
+    : path.days[0];
 
-  const abandonPath = () => {
-    Alert.alert("Leave this path?", "You can start again anytime.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Leave",
-        style: "destructive",
-        onPress: async () => {
-          await clearActivePath();
-          setActive(null);
-          router.back();
-        },
-      },
-    ]);
+  const openDay = async (dayIndex: number) => {
+    const day = path.days[dayIndex];
+    if (!day) return;
+    haptics.medium();
+    if (!isThisActive) {
+      if (state?.pausedAt) await resumePath(path.id);
+      else await setActivePath(path.id);
+    }
+    const verseId = day.verseIds[0];
+    if (verseId) router.push(ROUTES.verse(verseId));
   };
-
-  const openDayVerse = (verseId: string) => {
-    router.push(ROUTES.verse(verseId));
-  };
-
-  const completed = isThisActive && active ? isPathComplete(path, active) : false;
-  const doneCount = isThisActive && active ? active.completedDayIds.length : 0;
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      edges={["bottom"]}
-    >
-      <Stack.Screen
-        options={{
-          title: pathTitle,
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.primary,
-          headerTitleStyle: {
-            color: colors.text,
-            fontFamily: "PlayfairDisplay_700Bold",
-          },
-          headerShadowVisible: false,
-        }}
-      />
+    <ScreenShell showTopBar={false}>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingBottom: insets.bottom + SCREEN_BOTTOM_PADDING },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[styles.desc, { color: colors.textMuted }]}>{pathDescription}</Text>
+        <View style={styles.headerRow}>
+          <BackPill />
+        </View>
 
-        <Text style={[styles.meta, { color: colors.textMuted }]}>
-          {path.days.length} days
-          {isThisActive ? ` · ${doneCount} complete` : ""}
+        <Text
+          accessibilityRole="header"
+          style={[
+            styles.title,
+            { color: colors.text, fontWeight: "700" },
+          ]}
+        >
+          {getPathTitle(path, language)}
+        </Text>
+        <Text style={[styles.description, { color: colors.textMuted }]}>
+          {getPathDescription(path, language)}
         </Text>
 
-        {completed && (
-          <Text style={[styles.completeBanner, { color: colors.success }]}>
-            Path complete — beautiful work.
-          </Text>
-        )}
-
-        {!isThisActive && (
-          <Pressable
-            onPress={startPath}
-            style={[styles.primaryCta, { backgroundColor: colors.primary }]}
+        {nextDay ? (
+          <View
+            style={[
+              styles.todayCard,
+              {
+                backgroundColor: isGlass
+                  ? GlassTokens.surfaceSoft
+                  : colors.surface,
+                borderColor: isGlass ? GlassTokens.border : colors.outline + "55",
+              },
+            ]}
           >
-            <Text style={[styles.primaryCtaText, { color: colors.onPrimary }]}>
-              Start this path
+            <Text style={[styles.kicker, { color: colors.streakFlame }]}>
+              {t("paths.today", {
+                day: nextDay.day,
+                total: path.days.length,
+              })}
             </Text>
-          </Pressable>
-        )}
-
-        {isThisActive && nextDay && !completed && (
-          <Pressable
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              openDayVerse(nextDay.verseIds[0]);
-            }}
-            style={[styles.primaryCta, { backgroundColor: colors.primary }]}
-          >
-            <Text style={[styles.nextEyebrow, { color: colors.onPrimary + "CC" }]}>
-              Up next
+            <Text
+              style={[
+                styles.todayTitle,
+                { color: colors.text, fontWeight: "700" },
+              ]}
+            >
+              {getPathDayTitle(nextDay, language)}
             </Text>
-            <Text style={[styles.primaryCtaText, { color: colors.onPrimary }]}>
-              Day {nextDay.day}: {getPathDayTitle(nextDay, language)}
-            </Text>
-            <Text style={[styles.continueHint, { color: colors.onPrimary + "CC" }]}>
-              Continue reading →
-            </Text>
-          </Pressable>
-        )}
+            <PressableScale
+              onPress={() => openDay(path.days.indexOf(nextDay))}
+              style={[styles.cta, { backgroundColor: colors.brandText }]}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.ctaText, { color: colors.onPrimary }]}>
+                {t("paths.openDay", {
+                  day: nextDay.day,
+                  verses: nextDay.verseIds
+                    .map((id) => id.replace("-", "."))
+                    .join(" & "),
+                })}
+              </Text>
+              <Ionicons
+                name="arrow-forward"
+                size={18}
+                color={colors.onPrimary}
+                accessible={false}
+              />
+            </PressableScale>
+          </View>
+        ) : null}
 
-        <Text style={[styles.daysHeading, { color: colors.text }]}>Days</Text>
-
-        {path.days.map((day, index) => {
-          const done = isThisActive && !!active?.completedDayIds.includes(day.id);
-          const isNext = isThisActive && nextDay?.id === day.id && !completed;
-          const isLast = index === path.days.length - 1;
-
-          return (
-            <View key={day.id} style={styles.timelineRow}>
-              <View style={styles.timelineRail}>
-                <View
-                  style={[
-                    styles.timelineDot,
-                    {
-                      backgroundColor: done
-                        ? colors.primary
-                        : isNext
-                          ? colors.primary
-                          : colors.outline + "66",
-                      borderColor: done || isNext ? colors.primary : colors.outline + "66",
-                    },
-                  ]}
-                >
-                  {done && (
-                    <Ionicons name="checkmark" size={10} color={colors.onPrimary} />
-                  )}
-                </View>
-                {!isLast && (
-                  <View
-                    style={[
-                      styles.timelineLine,
-                      {
-                        backgroundColor: done
-                          ? colors.primary + "55"
-                          : colors.outline + "33",
-                      },
-                    ]}
-                  />
-                )}
-              </View>
-
-              <View
+        <View style={styles.list}>
+          {path.days.map((day) => {
+            const completed = state?.completedDayIds.includes(day.id) ?? false;
+            const unlocked = state
+              ? isPathDayUnlocked(state, day.day)
+              : day.day === 1;
+            const current = !completed && nextDay?.id === day.id && unlocked;
+            const status = completed
+              ? t("paths.done")
+              : current
+                ? t("paths.now")
+                : unlocked
+                  ? t("common.open")
+                  : t("paths.locked");
+            return (
+              <PressableScale
+                key={day.id}
+                onPress={() => {
+                  if (unlocked) openDay(path.days.indexOf(day));
+                }}
                 style={[
-                  styles.dayBody,
-                  { borderBottomColor: colors.outline + "22" },
-                  isLast && { borderBottomWidth: 0 },
+                  styles.dayRow,
+                  {
+                    borderBottomColor: isGlass
+                      ? glassRuleHairline
+                      : colors.outline + "47",
+                    opacity: unlocked ? 1 : 0.5,
+                  },
                 ]}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !unlocked, selected: current }}
               >
-                <View style={styles.dayHeader}>
+                {completed ? (
+                  <View style={styles.dayNumeral}>
+                    <Ionicons
+                      name="checkmark"
+                      size={18}
+                      color={colors.brandText}
+                      accessible={false}
+                    />
+                  </View>
+                ) : (
                   <Text
                     style={[
-                      styles.dayNum,
-                      { color: isNext || done ? colors.primary : colors.textMuted },
+                      styles.dayNumeral,
+                      {
+                        color: current ? colors.streakFlame : colors.brandText,
+                        fontWeight: "700",
+                      },
                     ]}
                   >
-                    Day {day.day}
+                    {day.day}
                   </Text>
-                  {done && (
-                    <Text style={[styles.doneLabel, { color: colors.success }]}>Done</Text>
-                  )}
-                  {isNext && (
-                    <Text style={[styles.doneLabel, { color: colors.primary }]}>Now</Text>
-                  )}
-                </View>
-                <Text style={[styles.dayTitle, { color: colors.text }]}>
-                  {getPathDayTitle(day, language)}
-                </Text>
-                {day.verseIds.map((vid) => (
-                  <Pressable
-                    key={vid}
-                    onPress={() => openDayVerse(vid)}
-                    style={styles.verseLink}
-                    hitSlop={4}
+                )}
+                <View style={styles.dayBody}>
+                  <Text
+                    style={[
+                      styles.dayTitle,
+                      { color: colors.text, fontWeight: "600" },
+                    ]}
                   >
-                    <Text style={{ color: colors.textMuted, fontSize: 14 }}>
-                      Verse {vid}
-                    </Text>
-                    <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-          );
-        })}
-
-        {isThisActive && (
-          <Pressable onPress={abandonPath} style={styles.leaveBtn}>
-            <Text style={{ color: colors.danger, fontWeight: "600" }}>Leave path</Text>
-          </Pressable>
-        )}
+                    {t("paths.dayTitle", {
+                      day: day.day,
+                      title: getPathDayTitle(day, language),
+                    })}
+                  </Text>
+                  <Text style={[styles.dayVerses, { color: colors.textMuted }]}>
+                    {t("paths.verses", {
+                      verses: day.verseIds
+                        .map((id) => id.replace("-", "."))
+                        .join(", "),
+                    })}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.dayStatus,
+                    { color: current ? colors.streakFlame : colors.brandText },
+                  ]}
+                >
+                  {status}
+                </Text>
+              </PressableScale>
+            );
+          })}
+        </View>
       </ScrollView>
-    </SafeAreaView>
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { padding: 20, paddingBottom: 48 },
-  desc: {
-    fontSize: 15,
-    lineHeight: 24,
+  scroll: {
+    paddingHorizontal: 22,
+    paddingTop: 8,
+  },
+  headerRow: {
+    minHeight: 44,
+    justifyContent: "center",
     marginBottom: 8,
   },
-  meta: {
-    fontSize: 13,
-    fontWeight: "500",
-    marginBottom: 20,
+  notFound: {
+    padding: 24,
+    gap: 16,
   },
-  completeBanner: {
-    fontSize: 15,
-    fontWeight: "600",
-    marginBottom: 20,
+  notFoundText: {
+    ...Type.body,
   },
-  primaryCta: {
+  title: {
+    ...Type.title,
+    marginTop: 4,
+  },
+  description: {
+    ...Type.bodySm,
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  todayCard: {
+    padding: Spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.md,
+    marginBottom: 16,
+  },
+  kicker: {
+    ...Type.caption,
+    fontSize: 12,
+  },
+  todayTitle: {
+    ...Type.heading,
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  cta: {
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderRadius: Radius.sm,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 16,
-    paddingHorizontal: 18,
-    borderRadius: 14,
-    marginBottom: 28,
+    gap: 8,
   },
-  nextEyebrow: {
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    marginBottom: 6,
-  },
-  primaryCtaText: {
-    fontSize: 16,
+  ctaText: {
+    fontSize: 14,
     fontWeight: "700",
     textAlign: "center",
   },
-  continueHint: {
-    fontSize: 13,
-    fontWeight: "600",
-    marginTop: 8,
+  list: {
+    flexDirection: "column",
   },
-  daysHeading: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 22,
-    marginBottom: 12,
-  },
-  timelineRow: {
+  dayRow: {
+    minHeight: 58,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
-    alignItems: "stretch",
-    minHeight: 72,
-  },
-  timelineRail: {
-    width: 24,
     alignItems: "center",
-    marginRight: 12,
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 2,
   },
-  timelineDot: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
+  dayNumeral: {
+    width: 28,
+    fontSize: 16,
+    fontWeight: "700",
+    textAlign: "center",
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 2,
-  },
-  timelineLine: {
-    flex: 1,
-    width: StyleSheet.hairlineWidth * 2,
-    marginTop: 4,
-    marginBottom: 0,
-    minHeight: 12,
   },
   dayBody: {
     flex: 1,
-    paddingBottom: 18,
-    marginBottom: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  dayHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  dayNum: {
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
-  },
-  doneLabel: {
-    fontSize: 11,
-    fontWeight: "600",
+    minWidth: 0,
   },
   dayTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "600",
-    marginTop: 4,
-    marginBottom: 6,
   },
-  verseLink: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 5,
+  dayVerses: {
+    ...Type.caption,
+    fontSize: 12,
+    fontWeight: "500",
+    marginTop: 2,
   },
-  leaveBtn: {
-    alignItems: "center",
-    paddingVertical: 20,
-    marginTop: 12,
+  dayStatus: {
+    ...Type.caption,
+    fontSize: 12,
   },
 });

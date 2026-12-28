@@ -1,850 +1,690 @@
-import {
-  View,
-  Image,
-  FlatList,
-  StyleSheet,
-  Pressable,
-  RefreshControl,
-  Platform,
-  Alert,
-} from "react-native";
-import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
-import { Text } from "react-native-paper";
-import { Link, useRouter, useFocusEffect } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import * as Haptics from "expo-haptics";
-import { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { Image, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "@/components/ui/AppText";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
-import { homeScreenStyles } from "@/theme/screen-styles";
-import { useAppTheme } from "@/hooks/useAppTheme";
-import { useReadingProgress } from "@/hooks/useReadingProgress";
+import {
+  ScreenShell,
+  TAB_SCREEN_BOTTOM_PADDING,
+} from "@/components/layout/ScreenShell";
 import SurpriseVerseModal from "@/components/modals/SurpriseVerseModal";
-import { PathPickerModal } from "@/components/practice/PathPickerModal";
-import { PracticeCalendarModal } from "@/components/practice/PracticeCalendarModal";
-import { WidgetNudgeModal } from "@/components/practice/WidgetNudgeModal";
-import { ROUTES } from "@/constants/routes";
-import { CHAPTER_SUMMARIES, getChapterName, type ChapterSummary } from "@/constants/chapter-summaries";
+import { ContinueReadingCard } from "@/components/home/ContinueReadingCard";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { useAppTheme } from "@/hooks/useAppTheme";
 import {
-  getDailyVerseNotificationContent,
-  getVerseForDate,
-} from "@/lib/daily-verse";
-import { getAppTitle } from "@/constants/languages";
+  GlassTokens,
+  glassRuleHairline,
+  uiBold,
+} from "@/theme/design-tokens";
 import { useContentLanguage } from "@/context/language-context";
+import { useReadingProgress } from "@/hooks/useReadingProgress";
+import { useTodayKey } from "@/hooks/useTodayKey";
+import { useTranslation } from "@/hooks/useTranslation";
+import { haptics } from "@/lib/haptics";
+import { getVerseForDate } from "@/lib/daily-verse";
+import { getVerseSloka } from "@/lib/verse-content";
+import { getVerseById } from "@/data/verses/verse-catalog";
 import {
-  getActivePath,
-  getNextIncompleteDay,
-  getPathDayTitle,
-  getReadingPathById,
-  setActivePath,
-  type ActiveReadingPath,
-} from "@/lib/reading-paths";
-import { dismissWidgetNudge, shouldShowWidgetNudge } from "@/lib/widget-nudge";
-import {
-  captureShareCardRef,
-  shareImage,
-  StreakShareCardView,
-} from "@/services/verse-share";
-import type { ReadingPath } from "@/data/reading-paths";
+  CHAPTER_SUMMARIES,
+  getChapterName,
+} from "@/constants/chapter-summaries";
+import { getChapterById } from "@/data/chapters/chapter-details";
+import { ROUTES } from "@/constants/routes";
+import { getCoveredVerseCount } from "@/lib/verse-progress";
+import { CHAPTER_IMAGES } from "@/constants/chapter-images";
 
-const LOTUS_ICON = require("../../assets/images/lotus-simple.png");
-
-function getStreakLabel(days: number): string {
-  return days <= 0 ? "0" : `${days}`;
+const LOTUS = require("../../assets/images/lotus-simple.png");
+const CHAPTER_ROWS: (typeof CHAPTER_SUMMARIES)[] = [];
+for (let index = 0; index < CHAPTER_SUMMARIES.length; index += 2) {
+  CHAPTER_ROWS.push(CHAPTER_SUMMARIES.slice(index, index + 2));
 }
+const FILIGREE = require("../../assets/images/filigree-swirl.png");
+const HOME_FRAME_CORNER = require("../../assets/images/home-frame-corner.png");
+const HOME_FRAME_CENTER = require("../../assets/images/home-frame-center.png");
+const SHUFFLE_ROUND = require("../../assets/images/shuffle-round.png");
 
 export default function HomeScreen() {
-  const { colors } = useAppTheme();
+  const { colors, isGlass, isDark } = useAppTheme();
   const { language } = useContentLanguage();
+  const { t } = useTranslation();
   const router = useRouter();
-  const [refreshing, setRefreshing] = useState(false);
-  const [showSurpriseVerseModal, setShowSurpriseVerseModal] = useState(false);
-  const [activeFilter, setActiveFilter] = useState<"all" | "continue" | "completed">("all");
-  const [activePath, setActivePathState] = useState<ActiveReadingPath | null>(null);
-  const [pathPickerOpen, setPathPickerOpen] = useState(false);
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [widgetNudgeVisible, setWidgetNudgeVisible] = useState(false);
-  const [widgetHelpOpen, setWidgetHelpOpen] = useState(false);
-  const [sharingStreak, setSharingStreak] = useState(false);
-  const streakShareRef = useRef<View>(null);
+  const todayKey = useTodayKey();
+  const [showSurprise, setShowSurprise] = useState(false);
 
-  const refreshPracticeState = useCallback(async () => {
-    const [path, showNudge] = await Promise.all([
-      getActivePath(),
-      shouldShowWidgetNudge(),
-    ]);
-    setActivePathState(path);
-    setWidgetNudgeVisible(Platform.OS === "android" && showNudge);
-  }, []);
+  const { isVerseRead } = useReadingProgress();
 
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-  }, []);
+  const todayVerse = useMemo(() => {
+    const daily = getVerseForDate(new Date(), language);
+    return daily ? getVerseById(daily.id) ?? null : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language, todayKey]);
 
-  const onRefresh = useCallback(() => {
-    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-    setRefreshing(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    refreshPracticeState().catch(() => {});
-    refreshTimerRef.current = setTimeout(() => {
-      setRefreshing(false);
-      refreshTimerRef.current = null;
-    }, 800);
-  }, [refreshPracticeState]);
+  const sealedToday = todayVerse
+    ? isVerseRead(todayVerse.chapter, todayVerse.verse_number)
+    : false;
 
-  const shuffleModalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (shuffleModalTimerRef.current) clearTimeout(shuffleModalTimerRef.current);
-  }, []);
+  const todayChapterName = useMemo(() => {
+    if (!todayVerse) return "";
+    const chapter = CHAPTER_SUMMARIES.find((c) => c.id === todayVerse.chapter);
+    return chapter ? getChapterName(chapter, language) : "";
+  }, [language, todayVerse]);
 
-  const openSurpriseVerseModal = useCallback(() => {
-    if (shuffleModalTimerRef.current) clearTimeout(shuffleModalTimerRef.current);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    shuffleModalTimerRef.current = setTimeout(() => {
-      setShowSurpriseVerseModal(true);
-      shuffleModalTimerRef.current = null;
-    }, 200);
-  }, []);
+  const sloka = todayVerse ? getVerseSloka(todayVerse, language) : "";
 
-  const handleShuffleComplete = useCallback(
+  const handleSurpriseComplete = useCallback(
     (chapterId: number, verseId: string) => {
-      setShowSurpriseVerseModal(false);
+      setShowSurprise(false);
       router.push(ROUTES.verseFromChapter(chapterId, verseId));
     },
     [router]
   );
 
-  const {
-    getChapterProgress,
-    getTotalProgress,
-    streak,
-    lastReadVerseId,
-    activity,
-    isDailyGoalComplete,
-    isStreakAtRisk,
-  } = useReadingProgress();
-
-  const todaysVerse = useMemo(() => getVerseForDate(new Date(), language), [language]);
-  const todayPreview = todaysVerse
-    ? getDailyVerseNotificationContent(todaysVerse).body
-    : "";
-  const goalDone = isDailyGoalComplete();
-  const streakAtRisk = isStreakAtRisk();
-  const totalProgress = getTotalProgress();
-
-  const pathMeta = useMemo(() => {
-    if (!activePath) return null;
-    const path = getReadingPathById(activePath.pathId);
-    if (!path) return null;
-    const next = getNextIncompleteDay(path, activePath);
-    return {
-      path,
-      next,
-      nextTitle: next ? getPathDayTitle(next, language) : null,
-      done: activePath.completedDayIds.length,
-      total: path.days.length,
-    };
-  }, [activePath, language]);
-
-  useFocusEffect(
-    useCallback(() => {
-      refreshPracticeState();
-    }, [refreshPracticeState])
-  );
-
-  const handleSelectPath = useCallback(
-    async (path: ReadingPath) => {
-      const startPath = async () => {
-        const active = await setActivePath(path.id);
-        setActivePathState(active);
-        setPathPickerOpen(false);
-        router.push(ROUTES.path(path.id));
-      };
-
-      // Switching away from a path with progress wipes it — confirm first.
-      const hasProgress =
-        activePath !== null &&
-        activePath.pathId !== path.id &&
-        activePath.completedDayIds.length > 0;
-      if (hasProgress) {
-        Alert.alert(
-          "Switch reading path?",
-          "Your progress on the current path will be lost.",
-          [
-            { text: "Cancel", style: "cancel" },
-            { text: "Switch", style: "destructive", onPress: () => { startPath(); } },
-          ]
-        );
-        return;
-      }
-      // Re-selecting the current path keeps its progress.
-      if (activePath?.pathId === path.id) {
-        setPathPickerOpen(false);
-        router.push(ROUTES.path(path.id));
-        return;
-      }
-      await startPath();
-    },
-    [router, activePath]
-  );
-
-  const handleShareStreak = useCallback(async () => {
-    if (sharingStreak) return;
-    setSharingStreak(true);
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const uri = await captureShareCardRef(streakShareRef);
-      await shareImage(uri);
-    } catch (e) {
-      console.error("Streak share failed", e);
-    } finally {
-      setSharingStreak(false);
-    }
-  }, [sharingStreak]);
-
-  const dismissNudge = useCallback(async () => {
-    await dismissWidgetNudge();
-    setWidgetNudgeVisible(false);
-  }, []);
-
-  // Continue/Completed filters mean nothing before any reading — hide them.
-  const hasAnyProgress = useMemo(
-    () => CHAPTER_SUMMARIES.some((c) => getChapterProgress(c.id) > 0),
-    [getChapterProgress]
-  );
-
-  const filteredChapters = useMemo(() => {
-    if (activeFilter === "all" || !hasAnyProgress) return CHAPTER_SUMMARIES;
-    return CHAPTER_SUMMARIES.filter((c) => {
-      const progress = getChapterProgress(c.id);
-      if (activeFilter === "continue") return progress > 0 && progress < 100;
-      return progress === 100;
-    });
-  }, [activeFilter, getChapterProgress, hasAnyProgress]);
-
-
-  const renderChapterTile = useCallback(
-    ({ item: chapter, index }: { item: ChapterSummary; index: number }) => {
-      const progress = getChapterProgress(chapter.id);
-      const chapterName = getChapterName(chapter, language);
-
-      return (
-        <Link href={ROUTES.chapter(chapter.id)} asChild>
-          <Pressable
-            onPressIn={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}
-            accessibilityRole="button"
-            accessibilityLabel={`Chapter ${chapter.id}, ${chapterName}`}
-            style={({ pressed }) => [{ opacity: pressed ? 0.85 : 1 }]}
+  return (
+    <ScreenShell>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+      >
+        {todayVerse ? (
+          <View
+            style={[
+              styles.leaf,
+              isGlass ? styles.glassLeaf : styles.darkLeaf,
+              !isGlass && { borderColor: colors.cardBorder },
+            ]}
           >
-            <Animated.View
-              entering={FadeInUp.delay(Math.min(index, 12) * 35).springify()}
+            <View
+              pointerEvents="none"
               style={[
-                styles.chapterTile,
+                styles.frameOuter,
                 {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.primary + "55",
+                  borderColor: isDark
+                    ? "rgba(230,183,74,0.34)"
+                    : "rgba(184,134,11,0.34)",
+                },
+              ]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.frameInner,
+                {
+                  borderColor: isDark
+                    ? "rgba(230,183,74,0.24)"
+                    : "rgba(184,134,11,0.24)",
+                },
+              ]}
+            />
+            <View pointerEvents="none" style={styles.frameCenterWrap}>
+              <Image
+                source={HOME_FRAME_CENTER}
+                style={[
+                  styles.frameCenter,
+                  {
+                    tintColor: colors.brandText,
+                    opacity: isDark ? 0.55 : 0.7,
+                  },
+                ]}
+                resizeMode="contain"
+                accessible={false}
+              />
+            </View>
+            <Image
+              pointerEvents="none"
+              source={HOME_FRAME_CORNER}
+              style={[
+                styles.decorCorner,
+                styles.decorCornerTopLeft,
+                {
+                  tintColor: colors.brandText,
+                  opacity: isDark ? 0.46 : 0.6,
+                },
+              ]}
+              resizeMode="contain"
+              accessible={false}
+            />
+            <Image
+              pointerEvents="none"
+              source={HOME_FRAME_CORNER}
+              style={[
+                styles.decorCorner,
+                styles.decorCornerTopRight,
+                {
+                  tintColor: colors.brandText,
+                  opacity: isDark ? 0.46 : 0.6,
+                  transform: [{ scaleX: -1 }],
+                },
+              ]}
+              resizeMode="contain"
+              accessible={false}
+            />
+            <Image
+              pointerEvents="none"
+              source={HOME_FRAME_CORNER}
+              style={[
+                styles.decorCorner,
+                styles.decorCornerBottomRight,
+                {
+                  tintColor: colors.brandText,
+                  opacity: isDark ? 0.46 : 0.6,
+                  transform: [{ scaleX: -1 }, { scaleY: -1 }],
+                },
+              ]}
+              resizeMode="contain"
+              accessible={false}
+            />
+            <Image
+              pointerEvents="none"
+              source={HOME_FRAME_CORNER}
+              style={[
+                styles.decorCorner,
+                styles.decorCornerBottomLeft,
+                {
+                  tintColor: colors.brandText,
+                  opacity: isDark ? 0.46 : 0.6,
+                  transform: [{ scaleY: -1 }],
+                },
+              ]}
+              resizeMode="contain"
+              accessible={false}
+            />
+            <Image
+              source={LOTUS}
+              style={[styles.lotus, { tintColor: colors.primary }]}
+              resizeMode="contain"
+            />
+
+            <Text
+              style={[
+                styles.sloka,
+                {
+                  color: colors.text,
+                  fontStyle: language === "en" ? "italic" : "normal",
+                  fontSize: language === "en" ? 22 : 21,
+                  lineHeight: language === "en" ? 36 : 35,
                 },
               ]}
             >
-              <View style={styles.chapterTileRow}>
-                <View
-                  style={[
-                    styles.lotusBadge,
-                    {
-                      borderColor: colors.primary + "88",
-                      backgroundColor: colors.primary + "12",
-                    },
-                  ]}
-                >
-                  <Image
-                    source={LOTUS_ICON}
-                    style={[styles.lotusIcon, { tintColor: colors.primary }]}
-                    resizeMode="contain"
+              {sloka}
+            </Text>
+
+            <Text
+              style={[
+                styles.colophon,
+                { color: colors.brandText, fontWeight: "700" },
+              ]}
+            >
+              || {todayVerse.chapter}.{todayVerse.verse_number} · {todayChapterName} ||
+            </Text>
+
+            <Image
+              source={FILIGREE}
+              style={[styles.filigree, { tintColor: colors.primary }]}
+              resizeMode="contain"
+            />
+
+            <View style={styles.actionsRow}>
+              <PressableScale
+                onPress={() => {
+                  haptics.light();
+                  setShowSurprise(true);
+                }}
+                style={styles.shuffleButton}
+                accessibilityRole="button"
+                accessibilityLabel={t("home.surpriseVerse")}
+              >
+                <Image
+                  source={SHUFFLE_ROUND}
+                  style={[styles.shuffleIcon, { tintColor: colors.brandText }]}
+                  resizeMode="contain"
+                  accessible={false}
+                />
+              </PressableScale>
+              <PressableScale
+                onPress={() => {
+                  haptics.medium();
+                  router.push(ROUTES.verse(todayVerse.id));
+                }}
+                style={[
+                  styles.primaryCta,
+                  {
+                    backgroundColor: colors.brandText,
+                    borderColor: colors.brandText,
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t("home.readTodaysVerse")}
+                accessibilityState={{ selected: sealedToday }}
+              >
+                {sealedToday ? (
+                  <Ionicons
+                    name="checkmark"
+                    size={18}
+                    color={colors.onPrimary}
+                    accessible={false}
                   />
-                </View>
+                ) : null}
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  maxFontSizeMultiplier={1.3}
+                  style={[styles.primaryCtaText, { color: colors.onPrimary }]}
+                >
+                  {t("home.readTodaysVerse")}
+                </Text>
+                <Ionicons
+                  name="arrow-forward"
+                  size={18}
+                  color={colors.onPrimary}
+                  accessible={false}
+                />
+              </PressableScale>
+            </View>
 
-                <View style={styles.chapterTileBody}>
-                  <Text
-                    style={[styles.chapterTileTitle, { color: colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {chapter.id}. {chapterName}
-                  </Text>
-                  {/* An empty 0% bar on every chapter is day-one noise — show the
-                      verse count until the reader starts the chapter. */}
-                  {progress > 0 ? (
-                    <View style={styles.chapterTileProgressRow}>
-                      <View
-                        style={[
-                          styles.chapterTileTrack,
-                          { backgroundColor: colors.outline + "28" },
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.chapterTileFill,
-                            {
-                              width: `${Math.max(0, Math.min(100, progress))}%`,
-                              backgroundColor: colors.primary,
-                            },
-                          ]}
-                        />
-                      </View>
-                      <Text style={[styles.chapterTilePct, { color: colors.textMuted }]}>
-                        {progress}%
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text style={[styles.chapterTilePct, { color: colors.textMuted, textAlign: "left" }]}>
-                      {chapter.verses} verses
-                    </Text>
-                  )}
-                </View>
+          </View>
+        ) : null}
 
-                <Ionicons name="chevron-forward" size={18} color={colors.primary} />
-              </View>
-            </Animated.View>
-          </Pressable>
-        </Link>
-      );
-    },
-    [colors, getChapterProgress, language]
-  );
+        <ContinueReadingCard />
 
-  const ListHeader = useCallback(
-    () => (
-      <View style={styles.header}>
-        {streakAtRisk && (
-          <Text style={[styles.atRisk, { color: colors.textMuted }]}>
-            Streak ends at midnight — one verse keeps it alive
-          </Text>
-        )}
-
-        {/* Today hero — one primary job */}
-        {todaysVerse && (
-          <Animated.View
-            entering={FadeInUp.delay(80).duration(500)}
-            style={[styles.hero, { backgroundColor: colors.surface }]}
-          >
-            <Text style={[styles.heroEyebrow, { color: colors.primary }]}>Today</Text>
-            <Text style={[styles.heroRef, { color: colors.text }]}>
-              Chapter {todaysVerse.chapter} · Verse {todaysVerse.verse_number}
-            </Text>
-            <Text style={[styles.heroPreview, { color: colors.textMuted }]} numberOfLines={3}>
-              {todayPreview}
-            </Text>
-
-            <View style={styles.heroStatus}>
-              <Ionicons
-                name={goalDone ? "checkmark-circle" : "ellipse-outline"}
-                size={16}
-                color={goalDone ? colors.success : colors.textMuted}
-              />
-              <Text style={[styles.heroStatusText, { color: colors.textMuted }]}>
-                {goalDone ? "Read today" : "Not read yet today"}
+        <View style={styles.tocSection}>
+            <View style={styles.tocHeaderRow}>
+              <Text
+                style={[
+                  styles.tocHeading,
+                  {
+                    color: isDark ? colors.brandText : colors.text,
+                    fontWeight: "600",
+                  },
+                ]}
+              >
+                {t("home.chaptersRoman")}
               </Text>
             </View>
 
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push(ROUTES.verse(todaysVerse.id));
-              }}
-              style={[styles.heroCta, { backgroundColor: colors.primary }]}
-            >
-              <Text style={[styles.heroCtaText, { color: colors.onPrimary }]}>
-                Read Today’s Verse
-              </Text>
-            </Pressable>
-          </Animated.View>
-        )}
-
-        {/* Continue / Surprise — soft surface like Today card */}
-        <View
-          style={[
-            styles.actionRow,
-            {
-              backgroundColor: colors.surface,
-            },
-          ]}
-        >
-          {/* Nothing to continue on day one — give Surprise the whole row. */}
-          {lastReadVerseId ? (
-            <>
-              <Pressable
-                onPress={() => router.push(ROUTES.verse(lastReadVerseId))}
-                style={styles.actionHalf}
-                accessibilityRole="button"
-                accessibilityLabel="Continue reading"
-              >
-                <Ionicons name="book-outline" size={18} color={colors.primary} />
-                <Text style={[styles.actionLinkText, { color: colors.text }]}>
-                  Continue reading
-                </Text>
-              </Pressable>
-              <View style={[styles.actionDivider, { backgroundColor: colors.outline + "55" }]} />
-            </>
-          ) : null}
-          <Pressable
-            onPress={openSurpriseVerseModal}
-            style={styles.actionHalf}
-            accessibilityRole="button"
-            accessibilityLabel="Surprise verse"
-          >
-            <Ionicons name="gift-outline" size={18} color={colors.primary} />
-            <Text style={[styles.actionLinkText, { color: colors.text }]}>Surprise</Text>
-          </Pressable>
+            <View style={styles.chapterGrid}>
+              {CHAPTER_ROWS.map((row, rowIndex) => (
+                <View key={rowIndex} style={styles.chapterRow}>
+                  {row.map((chapter) => {
+                    const name = getChapterName(chapter, language);
+                    const details = getChapterById(String(chapter.id));
+                    const total = chapter.verses;
+                    const readKeys = details
+                      ? details.verses
+                          .filter((verse) =>
+                            isVerseRead(chapter.id, verse.verse_number)
+                          )
+                          .map((verse) => `${chapter.id}-${verse.verse_number}`)
+                      : [];
+                    const read = getCoveredVerseCount(
+                      chapter.id,
+                      readKeys,
+                      total
+                    );
+                    const progress =
+                      total > 0 ? Math.round((read / total) * 100) : 0;
+                    const meta = `${read} / ${total} ${t("home.versesRead")}`;
+                    const image = CHAPTER_IMAGES[chapter.id] ?? chapter.image;
+                    return (
+                      <PressableScale
+                        key={chapter.id}
+                        onPress={() => {
+                          haptics.light();
+                          router.push(ROUTES.chapter(chapter.id));
+                        }}
+                        pressedScale={0.98}
+                        style={[
+                          styles.chapterCard,
+                          {
+                            backgroundColor: "transparent",
+                            borderColor: isGlass
+                              ? GlassTokens.border
+                              : colors.outline + "66",
+                          },
+                        ]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${t("common.chapterN", {
+                          chapter: chapter.id,
+                        })} ${name}, ${meta}`}
+                      >
+                        <View style={styles.chapterImageWrap}>
+                          <Image
+                            source={image}
+                            style={styles.chapterImage}
+                            resizeMode="cover"
+                          />
+                          <View style={styles.chapterNumeralBadge}>
+                            <Text
+                              style={[
+                                styles.chapterNumeralText,
+                                { fontWeight: "700" },
+                              ]}
+                            >
+                              {chapter.id}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text
+                          numberOfLines={2}
+                          style={[
+                            styles.chapterName,
+                            {
+                              color: isDark ? colors.brandText : colors.text,
+                              fontWeight: "700",
+                            },
+                          ]}
+                        >
+                          {name}
+                        </Text>
+                        <View style={styles.chapterFooter}>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.chapterMeta, { color: colors.textMuted }]}
+                          >
+                            {meta}
+                          </Text>
+                          <View
+                            accessibilityRole="progressbar"
+                            accessibilityValue={{ min: 0, max: 100, now: progress }}
+                            style={[
+                              styles.chapterTrack,
+                              {
+                                backgroundColor: isGlass
+                                  ? glassRuleHairline
+                                  : colors.outline + "3D",
+                              },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.chapterFill,
+                                {
+                                  backgroundColor: colors.brandText,
+                                  width: `${progress}%`,
+                                },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      </PressableScale>
+                    );
+                  })}
+                  {row.length === 1 ? <View style={styles.chapterCardSpacer} /> : null}
+                </View>
+              ))}
+            </View>
         </View>
-
-        {/* Active path only */}
-        {pathMeta && (
-          <Pressable
-            onPress={() => router.push(ROUTES.path(pathMeta.path.id))}
-            style={styles.pathRow}
-          >
-            <Text style={[styles.pathText, { color: colors.textMuted }]} numberOfLines={1}>
-              Path · Day {Math.min(pathMeta.done + (pathMeta.next ? 1 : 0), pathMeta.total)} of{" "}
-              {pathMeta.total}
-              {pathMeta.nextTitle ? ` · ${pathMeta.nextTitle}` : " · Complete"}
-            </Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-          </Pressable>
-        )}
-
-        {/* Chapters section */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Chapters</Text>
-          <Pressable
-            onPress={() => setPathPickerOpen(true)}
-            hitSlop={8}
-            style={styles.pathsLinkRow}
-          >
-            <Text style={[styles.sectionMeta, { color: colors.primary }]}>
-              {totalProgress}%
-            </Text>
-            <Text style={[styles.pathsLink, { color: colors.primary }]}>
-              Guided paths ›
-            </Text>
-          </Pressable>
-        </View>
-
-        {hasAnyProgress && (
-        <View style={styles.filterRow}>
-          {[
-            { id: "all", label: "All" },
-            { id: "continue", label: "Continue" },
-            { id: "completed", label: "Completed" },
-          ].map((f) => {
-            const selected = activeFilter === f.id;
-            return (
-              <Pressable
-                key={f.id}
-                onPress={() => setActiveFilter(f.id as typeof activeFilter)}
-                style={[
-                  styles.filterChip,
-                  selected
-                    ? {
-                        backgroundColor: colors.primary,
-                        borderColor: colors.primary,
-                      }
-                    : {
-                        backgroundColor: "transparent",
-                        borderColor: colors.primary + "66",
-                      },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    { color: selected ? colors.onPrimary : colors.primary },
-                  ]}
-                >
-                  {f.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        )}
-
-        {widgetNudgeVisible && (
-          <View style={styles.widgetTip}>
-            <Pressable style={{ flex: 1 }} onPress={() => setWidgetHelpOpen(true)}>
-              <Text style={[styles.widgetTipText, { color: colors.textMuted }]}>
-                Tip: add Daily Verse to your home screen
-              </Text>
-            </Pressable>
-            <Pressable onPress={dismissNudge} hitSlop={10}>
-              <Ionicons name="close" size={16} color={colors.textMuted} />
-            </Pressable>
-          </View>
-        )}
-      </View>
-    ),
-    [
-      colors,
-      streakAtRisk,
-      todaysVerse,
-      todayPreview,
-      goalDone,
-      lastReadVerseId,
-      pathMeta,
-      totalProgress,
-      activeFilter,
-      hasAnyProgress,
-      widgetNudgeVisible,
-      router,
-      openSurpriseVerseModal,
-      dismissNudge,
-    ]
-  );
-
-  return (
-    <SafeAreaView
-      style={[homeScreenStyles.container, { backgroundColor: colors.background }]}
-      edges={["top"]}
-    >
-      <Animated.View
-        entering={FadeIn.duration(400)}
-        // Keyed on the palette: an `entering`-animated view kept its first-render
-        // background after the saved theme loaded (BUG-011). Remount instead.
-        key={`brand-${colors.background}`}
-        style={[styles.fixedBrandBar, { backgroundColor: colors.background }]}
-      >
-        <Text
-          style={[styles.brand, { color: colors.primary }]}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-        >
-          {getAppTitle(language)}
-        </Text>
-        <Pressable
-          onPress={() => {
-            Haptics.selectionAsync();
-            setCalendarOpen(true);
-          }}
-          onLongPress={handleShareStreak}
-          style={[
-            styles.streakChip,
-            {
-              backgroundColor: colors.primary + "14",
-              borderColor: colors.primary + "28",
-            },
-          ]}
-          accessibilityLabel="Open reading calendar. Long press to share streak."
-        >
-          <Ionicons name="flame" size={14} color={colors.primary} />
-          <Text style={[styles.streakText, { color: colors.primary }]}>
-            {getStreakLabel(streak.currentStreak)}
-            {streak.longestStreak > 0 ? ` · Best ${streak.longestStreak}` : ""}
-          </Text>
-        </Pressable>
-      </Animated.View>
-      <FlatList
-        // Rows are `entering`-animated views that keep their first-render
-        // colours; remount the list when the palette changes (BUG-011).
-        key={`chapters-${colors.background}`}
-        data={filteredChapters}
-        renderItem={renderChapterTile}
-        keyExtractor={(item) => String(item.id)}
-        extraData={language}
-        contentContainerStyle={[homeScreenStyles.scrollContainer, { paddingTop: 16 }]}
-        ListHeaderComponent={ListHeader}
-        ListEmptyComponent={
-          <View style={styles.emptyFilter}>
-            <Ionicons name="book-outline" size={28} color={colors.textMuted} />
-            <Text style={[styles.emptyFilterText, { color: colors.textMuted }]}>
-              {activeFilter === "continue"
-                ? "No chapters in progress yet — open any chapter to begin"
-                : "No completed chapters yet — your journey starts with one verse"}
-            </Text>
-          </View>
-        }
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-      />
+      </ScrollView>
 
       <SurpriseVerseModal
-        visible={showSurpriseVerseModal}
-        onComplete={handleShuffleComplete}
-        onClose={() => setShowSurpriseVerseModal(false)}
+        visible={showSurprise}
+        onComplete={handleSurpriseComplete}
+        onClose={() => setShowSurprise(false)}
       />
-      <PathPickerModal
-        visible={pathPickerOpen}
-        onClose={() => setPathPickerOpen(false)}
-        onSelect={handleSelectPath}
-      />
-      <PracticeCalendarModal
-        visible={calendarOpen}
-        activity={activity}
-        onClose={() => setCalendarOpen(false)}
-      />
-      <WidgetNudgeModal
-        visible={widgetHelpOpen}
-        onClose={() => setWidgetHelpOpen(false)}
-      />
-      <View ref={streakShareRef} collapsable={false}>
-        <StreakShareCardView
-          streakDays={streak.currentStreak}
-          longestStreak={streak.longestStreak}
-          insight={todayPreview}
-        />
-      </View>
-    </SafeAreaView>
+    </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    width: "100%",
-    paddingBottom: 8,
-  },
-  fixedBrandBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    paddingHorizontal: 16,
-    paddingTop: 24,
-    paddingBottom: 10,
-  },
-  brand: {
-    flexShrink: 1,
-    marginRight: 8,
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 32,
-    letterSpacing: 0.5,
-  },
-  streakChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 999,
+  scroll: {
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingBottom: TAB_SCREEN_BOTTOM_PADDING,
   },
-  streakText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  atRisk: {
-    fontSize: 12,
-    marginBottom: 10,
-    width: "100%",
-  },
-  hero: {
-    width: "100%",
-    borderRadius: 18,
-    paddingHorizontal: 18,
+  leaf: {
     paddingTop: 18,
-    paddingBottom: 16,
-    marginTop: 10,
+    paddingBottom: 0,
   },
-  heroEyebrow: {
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
+  leafTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
     marginBottom: 6,
+    gap: 8,
   },
-  heroRef: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 20,
+  readStatus: {
+    fontSize: 11,
+    ...uiBold,
+  },
+  readStatusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  lotus: {
+    width: 26,
+    height: 24,
+    alignSelf: "center",
+    marginVertical: 6,
+  },
+  sloka: {
+    textAlign: "center",
+    letterSpacing: 0,
+    marginTop: 10,
     marginBottom: 8,
   },
-  heroPreview: {
-    fontSize: 15,
-    lineHeight: 23,
-    marginBottom: 14,
-  },
-  heroStatus: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 14,
-  },
-  heroStatusText: {
-    fontSize: 13,
-    fontWeight: "500",
-  },
-  heroCta: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    borderRadius: 14,
-  },
-  heroCtaText: {
-    fontSize: 15,
-    fontWeight: "700",
-  },
-  actionRow: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    width: "100%",
-    marginTop: 16,
-    marginBottom: 4,
-    borderRadius: 18,
-    overflow: "hidden",
-  },
-  actionHalf: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
-  },
-  actionDivider: {
-    width: StyleSheet.hairlineWidth,
-    alignSelf: "stretch",
-    marginVertical: 10,
-  },
-  actionLinkText: {
-    fontFamily: "PlayfairDisplay_600SemiBold",
+  colophon: {
+    textAlign: "center",
     fontSize: 14,
-  },
-  pathRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    width: "100%",
-    marginTop: 10,
-    paddingVertical: 4,
-  },
-  pathText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: "500",
-    marginRight: 8,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    width: "100%",
-    marginTop: 28,
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 22,
-  },
-  pathsLinkRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 8,
-  },
-  sectionMeta: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 15,
     fontWeight: "700",
+    marginBottom: 6,
   },
-  pathsLink: {
-    fontFamily: "PlayfairDisplay_700Bold",
-    fontSize: 15,
-    fontWeight: "700",
+  filigree: {
+    width: 160,
+    height: 20,
+    alignSelf: "center",
+    marginVertical: 6,
   },
-  filterRow: {
+  actionsRow: {
     flexDirection: "row",
-    gap: 8,
-    width: "100%",
-    marginBottom: 14,
-  },
-  filterChip: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  filterChipText: {
-    fontFamily: "PlayfairDisplay_600SemiBold",
-    fontSize: 13,
-  },
-  widgetTip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    width: "100%",
-    marginBottom: 10,
-    paddingVertical: 4,
-  },
-  widgetTipText: {
-    fontSize: 12,
-  },
-  emptyFilter: {
     alignItems: "center",
     gap: 10,
-    paddingVertical: 32,
-    paddingHorizontal: 24,
+    marginTop: 14,
   },
-  emptyFilterText: {
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-  },
-  chapterTile: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    marginBottom: 10,
-  },
-  chapterTileRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  lotusBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
+  shuffleButton: {
+    width: 48,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },
-  lotusIcon: {
-    width: 22,
-    height: 22,
+  shuffleIcon: {
+    width: 48,
+    height: 48,
   },
-  chapterTileBody: {
+  primaryCta: {
     flex: 1,
-    minWidth: 0,
-    gap: 8,
-  },
-  chapterTileTitle: {
-    fontFamily: "PlayfairDisplay_600SemiBold",
-    fontSize: 15,
-    lineHeight: 20,
-  },
-  chapterTileProgressRow: {
+    minHeight: 48,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  primaryCtaText: {
+    flexShrink: 1,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  leafRule: {
+    marginTop: 18,
+    height: 3,
+    justifyContent: "space-between",
+  },
+  ruleLine: {
+    height: 1,
+  },
+  tocSection: {
+    paddingTop: 18,
+  },
+  glassLeaf: {
+    marginTop: 10,
+    marginBottom: 4,
+    paddingHorizontal: 26,
+    paddingTop: 22,
+    paddingBottom: 18,
+    borderWidth: 1,
+    borderColor: GlassTokens.border,
+    borderRadius: 24,
+    backgroundColor: "#FCF7EC",
+    overflow: "hidden",
+    shadowColor: "#4A3520",
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.12,
+    shadowRadius: 30,
+  },
+  darkLeaf: {
+    marginTop: 10,
+    marginBottom: 4,
+    paddingHorizontal: 26,
+    paddingTop: 22,
+    paddingBottom: 18,
+    borderWidth: 1,
+    borderRadius: 24,
+    backgroundColor: "#12110F",
+    overflow: "hidden",
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.3,
+    shadowRadius: 30,
+  },
+  decorCorner: {
+    position: "absolute",
+    width: 100,
+    height: 100,
+  },
+  decorCornerTopLeft: {
+    top: 1,
+    left: 1,
+  },
+  decorCornerTopRight: {
+    top: 1,
+    right: 1,
+  },
+  decorCornerBottomRight: {
+    right: 1,
+    bottom: 1,
+  },
+  decorCornerBottomLeft: {
+    left: 1,
+    bottom: 1,
+  },
+  frameOuter: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    right: 12,
+    bottom: 12,
+    borderWidth: 1,
+    borderRadius: 16,
+  },
+  frameInner: {
+    position: "absolute",
+    top: 15.5,
+    left: 15.5,
+    right: 15.5,
+    bottom: 15.5,
+    borderWidth: 0.6,
+    borderRadius: 13,
+  },
+  frameCenterWrap: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  frameCenter: {
+    width: 150,
+    height: 30,
+  },
+  tocHeaderRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    marginBottom: 12,
     gap: 8,
   },
-  chapterTileTrack: {
+  tocHeading: {
     flex: 1,
+    fontSize: 20,
+    fontWeight: "600",
+  },
+  chapterGrid: {
+    flexDirection: "column",
+    gap: 12,
+  },
+  chapterRow: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "stretch",
+  },
+  chapterCard: {
+    flex: 1,
+    padding: 8,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "column",
+  },
+  chapterCardSpacer: {
+    flex: 1,
+  },
+  chapterImageWrap: {
+    height: 132,
+    borderRadius: 12,
+    overflow: "hidden",
+    marginBottom: 10,
+  },
+  chapterImage: {
+    width: "100%",
+    height: "100%",
+  },
+  chapterNumeralBadge: {
+    position: "absolute",
+    top: 6,
+    left: 6,
+    minWidth: 24,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: "rgba(20, 16, 10, 0.56)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chapterNumeralText: {
+    color: "#FFF8E7",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  chapterName: {
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: "700",
+    minHeight: 42,
+  },
+  chapterFooter: {
+    marginTop: 8,
+    gap: 6,
+  },
+  chapterMeta: {
+    fontSize: 11,
+    ...uiBold,
+  },
+  chapterTrack: {
     height: 3,
+    width: "100%",
     borderRadius: 999,
     overflow: "hidden",
   },
-  chapterTileFill: {
+  chapterFill: {
     height: "100%",
     borderRadius: 999,
-  },
-  chapterTilePct: {
-    fontSize: 11,
-    fontWeight: "600",
-    minWidth: 28,
-    textAlign: "right",
   },
 });

@@ -4,6 +4,7 @@ import {
   type ContentLanguage,
 } from "@/constants/languages";
 import type { Verse, VerseLocaleContent, VerseForNotification } from "@/types/verse";
+import { graphemePrefix } from "@/lib/grapheme";
 
 function isEmptyContent(c: VerseLocaleContent | undefined): boolean {
   if (!c) return true;
@@ -69,7 +70,7 @@ export function getVersePreview(
   const text = getVerseSloka(verse, language) || getVerseMeaning(verse, language);
   const compact = text.replace(/\s+/g, " ").trim();
   if (compact.length <= maxLen) return compact;
-  return compact.slice(0, maxLen - 1).trimEnd() + "…";
+  return graphemePrefix(compact, maxLen - 1).trimEnd() + "…";
 }
 
 export function toNotificationVerse(
